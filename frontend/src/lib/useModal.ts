@@ -6,6 +6,26 @@ function focusables(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
 }
 
+// Page scroll lock shared by every open dialog. Each dialog saving and
+// restoring body.overflow itself breaks when two close in the same render (the
+// cart and its payment window after a purchase): the restores run out of order
+// and the page stays locked. A count unlocks only when the last one closes.
+let scrollLocks = 0;
+let unlockedOverflow = "";
+
+function lockScroll(): void {
+  if (scrollLocks === 0) {
+    unlockedOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+  }
+  scrollLocks += 1;
+}
+
+function unlockScroll(): void {
+  scrollLocks = Math.max(0, scrollLocks - 1);
+  if (scrollLocks === 0) document.body.style.overflow = unlockedOverflow;
+}
+
 // Open dialogs, most recently opened last. Only the innermost answers stray keys.
 const openDialogs: HTMLElement[] = [];
 
@@ -31,8 +51,7 @@ export function useModal(ref: RefObject<HTMLElement | null>, onClose: () => void
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const node = ref.current;
     if (node) (node.querySelector<HTMLElement>("[data-autofocus]") ?? focusables(node)[0] ?? node).focus();
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    lockScroll();
 
     // A focused button that becomes disabled (busy) or is swapped out drops
     // focus to <body>, where the dialog's own onKeyDown never sees keys.
@@ -54,7 +73,7 @@ export function useModal(ref: RefObject<HTMLElement | null>, onClose: () => void
       document.removeEventListener("keydown", onStrayKey);
       const index = node ? openDialogs.indexOf(node) : -1;
       if (index >= 0) openDialogs.splice(index, 1);
-      document.body.style.overflow = previousOverflow;
+      unlockScroll();
       if (opener?.isConnected) opener.focus();
     };
   }, [ref]);

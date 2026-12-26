@@ -28,7 +28,7 @@ export function DryingLine() {
   }
 
   return (
-    <section className="line" aria-labelledby="line-title">
+    <section className={`line${collection.length > 0 ? " line--full" : ""}`} aria-labelledby="line-title">
       <div className="line__head">
         <h2 id="line-title" className="line__title">
           Your line

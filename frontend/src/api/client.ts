@@ -123,7 +123,9 @@ export const api = {
   addToCart: (itemId: number) => request<CartChange & { added: boolean }>("POST", "/cart", { item_id: itemId }),
   removeFromCart: (itemId: number) => request<CartChange & { removed: boolean }>("DELETE", `/cart/${itemId}`),
 
-  startCheckout: () => request<CheckoutOrder>("POST", "/checkout/order"),
+  /** Start checkout for the whole cart, or (Buy now) only for `itemIds`, which must be in the cart. */
+  startCheckout: (itemIds?: number[]) =>
+    request<CheckoutOrder>("POST", "/checkout/order", itemIds ? { item_ids: itemIds } : undefined),
   verifyCheckout: (confirmation: PaymentConfirmation) =>
     request<CheckoutResult>("POST", "/checkout/verify", confirmation),
   orders: () => request<OrderList>("GET", "/orders"),
