@@ -1,5 +1,4 @@
-from market import db, login_manager
-from market import bcrypt
+from market.extensions import bcrypt, db, login_manager
 from flask_login import UserMixin
 import datetime
 

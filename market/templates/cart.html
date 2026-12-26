@@ -68,7 +68,7 @@
                      </td>
                      <td class="price-cell"><i class="fas fa-rupee-sign" style="font-size:0.75rem"></i>{{ row.item.price }}</td>
                      <td>
-                        <form method="POST" action="{{ url_for('update_cart', cart_id=row.cart_id) }}" class="qty-form">
+                        <form method="POST" action="{{ url_for('main.update_cart', cart_id=row.cart_id) }}" class="qty-form">
                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                            <button type="button" class="qty-btn" onclick="adjustQty(this,-1)">-</button>
                            <input class="qty-input form-control" type="number" name="quantity" value="{{ row.quantity }}" min="1" max="99">
@@ -78,7 +78,7 @@
                      </td>
                      <td class="subtotal-cell"><i class="fas fa-rupee-sign" style="font-size:0.75rem;color:var(--text-muted)"></i>{{ row.subtotal }}</td>
                      <td>
-                        <form method="POST" action="{{ url_for('remove_from_cart', cart_id=row.cart_id) }}">
+                        <form method="POST" action="{{ url_for('main.remove_from_cart', cart_id=row.cart_id) }}">
                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                            <button type="submit" class="btn-remove" title="Remove"><i class="fas fa-trash-alt"></i></button>
                         </form>
@@ -111,7 +111,7 @@
             </button>
 
             <div class="text-center">
-               <a href="{{ url_for('market_page') }}" class="btn-continue">
+               <a href="{{ url_for('main.market_page') }}" class="btn-continue">
                   <i class="fas fa-arrow-left"></i> Continue Shopping
                </a>
             </div>
@@ -124,7 +124,7 @@
       <div class="empty-cart-icon"><i class="fas fa-shopping-cart"></i></div>
       <h3>Your cart is empty</h3>
       <p>Head to the market and add some items!</p>
-      <a href="{{ url_for('market_page') }}" class="btn-shop"><i class="fas fa-store"></i> Browse Market</a>
+      <a href="{{ url_for('main.market_page') }}" class="btn-shop"><i class="fas fa-store"></i> Browse Market</a>
    </div>
    {% endif %}
 </div>
@@ -146,7 +146,7 @@
          rzpBtn.disabled = true;
          rzpBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Processing...';
          try {
-            const res = await fetch("{{ url_for('create_razorpay_order') }}", {
+            const res = await fetch("{{ url_for('main.create_razorpay_order') }}", {
                method: 'POST',
                headers: { 'X-CSRFToken': '{{ csrf_token() }}' }
             });
@@ -167,14 +167,14 @@
                prefill: { name: order.name, email: order.email },
                theme: { color: '#f0a500' },
                handler: async function(response) {
-                  const verify = await fetch("{{ url_for('verify_payment') }}", {
+                  const verify = await fetch("{{ url_for('main.verify_payment') }}", {
                      method: 'POST',
                      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}' },
                      body: JSON.stringify(response)
                   });
                   const result = await verify.json();
                   if (result.success) {
-                     window.location.href = "{{ url_for('profile_page') }}";
+                     window.location.href = "{{ url_for('main.profile_page') }}";
                   } else {
                      alert('Payment verification failed. Please contact support.');
                   }

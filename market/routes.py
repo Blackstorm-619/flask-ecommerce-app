@@ -1,14 +1,20 @@
-from market import app, db, csrf
-from flask import render_template, redirect, url_for, flash, request, jsonify
-from market.models import Item, User, Review, ProductImage, Order, Cart
-from market.forms import RegisterForm, LoginForm, PurchaseItemForm, SellItemForm, ReviewForm, CSRFForm
-from flask_login import login_user, logout_user, login_required, current_user
-import razorpay, hmac, hashlib, os
+import hashlib
+import hmac
+
+import razorpay
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
+from flask_login import current_user, login_required, login_user, logout_user
+
+from market.extensions import csrf, db
+from market.forms import CSRFForm, LoginForm, PurchaseItemForm, RegisterForm, ReviewForm, SellItemForm
+from market.models import Cart, Item, Order, ProductImage, Review, User
+
+bp = Blueprint("main", __name__)
 
 # ── HOME ─────────────────────────────────────────────
 
-@app.route('/')
-@app.route('/home')
+@bp.route('/')
+@bp.route('/home')
 def home_page():
     return render_template(
         'home.html',
@@ -21,7 +27,7 @@ def home_page():
 
 # ── MARKET ───────────────────────────────────────────
 
-@app.route('/market', methods=['GET', 'POST'])
+@bp.route('/market', methods=['GET', 'POST'])
 @login_required
 def market_page():
     purchase_form = PurchaseItemForm()
@@ -35,7 +41,7 @@ def market_page():
             flash(f"Sold {item.name} back to market!", "success")
         elif sold_item:
             flash(f"Something went wrong selling {sold_item}.", "danger")
-        return redirect(url_for('market_page'))
+        return redirect(url_for('.market_page'))
 
     return render_template(
         'market.html',
@@ -48,7 +54,7 @@ def market_page():
 
 # ── ITEM DETAIL ──────────────────────────────────────
 
-@app.route('/item/<int:item_id>')
+@bp.route('/item/<int:item_id>')
 def item_detail(item_id):
     item = Item.query.get_or_404(item_id)
 
@@ -80,7 +86,7 @@ def item_detail(item_id):
 
 # ── REVIEWS ──────────────────────────────────────────
 
-@app.route('/item/<int:item_id>/review', methods=['POST'])
+@bp.route('/item/<int:item_id>/review', methods=['POST'])
 @login_required
 def add_review(item_id):
     item = Item.query.get_or_404(item_id)
@@ -91,22 +97,22 @@ def add_review(item_id):
     )
     if not has_purchased:
         flash("You need to purchase this item before leaving a review.", "danger")
-        return redirect(url_for('item_detail', item_id=item_id))
+        return redirect(url_for('.item_detail', item_id=item_id))
 
     if Review.query.filter_by(user_id=current_user.id, item_id=item_id).first():
         flash("You have already reviewed this item.", "warning")
-        return redirect(url_for('item_detail', item_id=item_id))
+        return redirect(url_for('.item_detail', item_id=item_id))
 
     rating = request.form.get('rating', type=int)
     comment = request.form.get('comment', '').strip()
 
     if not rating or not (1 <= rating <= 5):
         flash("Please select a rating between 1 and 5.", "danger")
-        return redirect(url_for('item_detail', item_id=item_id))
+        return redirect(url_for('.item_detail', item_id=item_id))
 
     if not comment:
         flash("Please write a comment.", "danger")
-        return redirect(url_for('item_detail', item_id=item_id))
+        return redirect(url_for('.item_detail', item_id=item_id))
 
     db.session.add(Review(
         user_id=current_user.id,
@@ -116,12 +122,12 @@ def add_review(item_id):
     ))
     db.session.commit()
     flash("Your review has been posted!", "success")
-    return redirect(url_for('item_detail', item_id=item_id))
+    return redirect(url_for('.item_detail', item_id=item_id))
 
 
 # ── AUTH ─────────────────────────────────────────────
 
-@app.route('/register', methods=['GET', 'POST'])
+@bp.route('/register', methods=['GET', 'POST'])
 def register_page():
     form = RegisterForm()
     if form.validate_on_submit():
@@ -134,7 +140,7 @@ def register_page():
         db.session.commit()
         login_user(user)
         flash(f"Account created! Welcome, {user.username}", "success")
-        return redirect(url_for('market_page'))
+        return redirect(url_for('.market_page'))
 
     for errors in form.errors.values():
         for err in errors:
@@ -143,7 +149,7 @@ def register_page():
     return render_template('register.html', form=form)
 
 
-@app.route('/login', methods=['GET', 'POST'])
+@bp.route('/login', methods=['GET', 'POST'])
 def login_page():
     form = LoginForm()
     if form.validate_on_submit():
@@ -151,21 +157,21 @@ def login_page():
         if user and user.check_password_correction(form.password.data):
             login_user(user)
             flash(f"Welcome back, {user.username}!", "success")
-            return redirect(url_for('market_page'))
+            return redirect(url_for('.market_page'))
         flash("Username and password do not match.", "danger")
     return render_template('login.html', form=form)
 
 
-@app.route('/logout')
+@bp.route('/logout')
 def logout_page():
     logout_user()
     flash("You have been logged out.", "info")
-    return redirect(url_for('home_page'))
+    return redirect(url_for('.home_page'))
 
 
 # ── CART ─────────────────────────────────────────────
 
-@app.route('/cart')
+@bp.route('/cart')
 @login_required
 def cart_page():
     entries = Cart.query.filter_by(user_id=current_user.id).all()
@@ -197,14 +203,14 @@ def cart_page():
     )
 
 
-@app.route('/cart/add/<int:item_id>', methods=['POST'])
+@bp.route('/cart/add/<int:item_id>', methods=['POST'])
 @login_required
 def add_to_cart(item_id):
     item = Item.query.get_or_404(item_id)
 
     if item.owner:
         flash(f'"{item.name}" is no longer available.', "danger")
-        return redirect(request.referrer or url_for('market_page'))
+        return redirect(request.referrer or url_for('.market_page'))
 
     quantity = max(1, request.form.get('quantity', 1, type=int))
     existing = Cart.query.filter_by(user_id=current_user.id, item_id=item_id).first()
@@ -217,10 +223,10 @@ def add_to_cart(item_id):
         flash(f'"{item.name}" added to cart!', "success")
 
     db.session.commit()
-    return redirect(request.referrer or url_for('market_page'))
+    return redirect(request.referrer or url_for('.market_page'))
 
 
-@app.route('/cart/remove/<int:cart_id>', methods=['POST'])
+@bp.route('/cart/remove/<int:cart_id>', methods=['POST'])
 @login_required
 def remove_from_cart(cart_id):
     entry = Cart.query.get_or_404(cart_id)
@@ -228,15 +234,15 @@ def remove_from_cart(cart_id):
         db.session.delete(entry)
         db.session.commit()
         flash("Item removed from cart.", "info")
-    return redirect(url_for('cart_page'))
+    return redirect(url_for('.cart_page'))
 
 
-@app.route('/cart/update/<int:cart_id>', methods=['POST'])
+@bp.route('/cart/update/<int:cart_id>', methods=['POST'])
 @login_required
 def update_cart(cart_id):
     entry = Cart.query.get_or_404(cart_id)
     if entry.user_id != current_user.id:
-        return redirect(url_for('cart_page'))
+        return redirect(url_for('.cart_page'))
 
     quantity = request.form.get('quantity', 1, type=int)
     if quantity < 1:
@@ -247,12 +253,12 @@ def update_cart(cart_id):
         flash("Cart updated.", "success")
 
     db.session.commit()
-    return redirect(url_for('cart_page'))
+    return redirect(url_for('.cart_page'))
 
 
 # ── PROFILE & ORDER HISTORY ──────────────────────────
 
-@app.route('/profile')
+@bp.route('/profile')
 @login_required
 def profile_page():
     orders = Order.query.filter_by(user_id=current_user.id)\
@@ -266,24 +272,26 @@ def profile_page():
     )
 
 
-@app.route('/orders/<int:order_id>')
+@bp.route('/orders/<int:order_id>')
 @login_required
 def order_detail(order_id):
     order = Order.query.get_or_404(order_id)
     if order.user_id != current_user.id:
         flash("You don't have permission to view this order.", "danger")
-        return redirect(url_for('profile_page'))
+        return redirect(url_for('.profile_page'))
     return render_template('order_detail.html', order=order)
 
 
 # ── RAZORPAY ─────────────────────────────────────────
 
-razorpay_client = razorpay.Client(
-    auth=(os.getenv('RAZORPAY_KEY_ID'), os.getenv('RAZORPAY_KEY_SECRET'))
-)
+def _razorpay_client() -> razorpay.Client:
+    """Build a Razorpay client from the current app's validated config."""
+    return razorpay.Client(
+        auth=(current_app.config['RAZORPAY_KEY_ID'], current_app.config['RAZORPAY_KEY_SECRET'])
+    )
 
 
-@app.route('/cart/create-order', methods=['POST'])
+@bp.route('/cart/create-order', methods=['POST'])
 @csrf.exempt
 @login_required
 def create_razorpay_order():
@@ -300,7 +308,7 @@ def create_razorpay_order():
     if total_paise == 0:
         return jsonify({'error': 'No valid items'}), 400
 
-    order = razorpay_client.order.create({
+    order = _razorpay_client().order.create({
         'amount': total_paise,
         'currency': 'INR',
         'payment_capture': 1
@@ -309,13 +317,13 @@ def create_razorpay_order():
     return jsonify({
         'order_id': order['id'],
         'amount':   total_paise,
-        'key':      app.config['RAZORPAY_KEY_ID'],
+        'key':      current_app.config['RAZORPAY_KEY_ID'],
         'name':     current_user.username,
         'email':    current_user.email_address
     })
 
 
-@app.route('/cart/verify-payment', methods=['POST'])
+@bp.route('/cart/verify-payment', methods=['POST'])
 @csrf.exempt
 @login_required
 def verify_payment():
@@ -323,7 +331,7 @@ def verify_payment():
 
     body = data['razorpay_order_id'] + '|' + data['razorpay_payment_id']
     expected = hmac.new(
-        app.config['RAZORPAY_KEY_SECRET'].encode(),
+        current_app.config['RAZORPAY_KEY_SECRET'].encode(),
         body.encode(),
         hashlib.sha256
     ).hexdigest()
