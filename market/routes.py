@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import re
-from typing import Any, TypeGuard
+from typing import TypeGuard
 from urllib.parse import urljoin, urlparse
 
 from flask import (
@@ -21,12 +20,18 @@ from flask.typing import ResponseReturnValue
 from flask_login import current_user, login_user, logout_user
 from sqlalchemy.exc import IntegrityError
 
+from market import cart
 from market.auth import login_required
-from market.checkout import CheckoutError, complete_checkout, start_checkout
+from market.checkout import (
+    CheckoutError,
+    checkout_client_payload,
+    complete_checkout,
+    parse_payment_confirmation,
+    start_checkout,
+)
 from market.extensions import db
 from market.forms import CSRFForm, LoginForm, PurchaseItemForm, RegisterForm, RelistItemForm, ReviewForm
 from market.models import Cart, Item, Order, ProductImage, Review, User
-from market.payments import MockGateway, get_gateway
 
 bp = Blueprint("main", __name__)
 
@@ -54,28 +59,6 @@ def _has_purchased(user_id: int, item: Item) -> bool:
     if item.owner == user_id:
         return True
     return bool(db.session.query(Order.query.filter_by(user_id=user_id, item_id=item.id).exists()).scalar())
-
-
-def _ensure_in_cart(item: Item) -> bool:
-    """Add ``item`` to the current user's cart. Returns False if already there."""
-    if Cart.query.filter_by(user_id=current_user.id, item_id=item.id).first():
-        return False
-    db.session.add(Cart(user_id=current_user.id, item_id=item.id))
-    try:
-        db.session.commit()
-    except IntegrityError:  # concurrent double-submit hit the unique constraint
-        db.session.rollback()
-        return False
-    return True
-
-
-def _check_purchasable(item: Item) -> str | None:
-    """Return an error message if the current user cannot buy ``item``."""
-    if item.owner == current_user.id:
-        return f'You already own "{item.name}".'
-    if not item.is_available:
-        return f'"{item.name}" is no longer available.'
-    return None
 
 
 # ── HOME ─────────────────────────────────────────────
@@ -155,11 +138,11 @@ def item_detail(item_id: int) -> ResponseReturnValue:
 def buy_now(item_id: int) -> ResponseReturnValue:
     """Put the item in the cart and go straight to checkout."""
     item = db.get_or_404(Item, item_id)
-    error = _check_purchasable(item)
-    if error:
-        flash(error, "danger")
+    try:
+        cart.add_item(current_user.id, item)
+    except cart.CartError as exc:
+        flash(exc.message, "danger")
         return _redirect_back()
-    _ensure_in_cart(item)
     return redirect(url_for(".cart_page"))
 
 
@@ -266,17 +249,11 @@ def logout_page() -> ResponseReturnValue:
 @login_required
 def cart_page() -> ResponseReturnValue:
     """Show the cart, pruning items that were bought by someone else."""
-    entries = Cart.query.filter_by(user_id=current_user.id).all()
+    entries, removed = cart.active_entries(current_user.id)
+    if removed:
+        flash(f"{removed} item(s) in your cart were sold and have been removed.", "warning")
 
-    # Drop entries for items that have since been bought by someone else.
-    stale = [e for e in entries if not e.item.is_available]
-    for entry in stale:
-        db.session.delete(entry)
-    if stale:
-        db.session.commit()
-        flash(f"{len(stale)} item(s) in your cart were sold and have been removed.", "warning")
-
-    cart_items = [{"cart_id": e.id, "item": e.item, "subtotal": e.item.price} for e in entries if e not in stale]
+    cart_items = [{"cart_id": e.id, "item": e.item, "subtotal": e.item.price} for e in entries]
     return render_template(
         "cart.html",
         cart_items=cart_items,
@@ -289,13 +266,15 @@ def cart_page() -> ResponseReturnValue:
 def add_to_cart(item_id: int) -> ResponseReturnValue:
     """Add an available item to the cart and return to the previous page."""
     item = db.get_or_404(Item, item_id)
-    error = _check_purchasable(item)
-    if error:
-        flash(error, "danger")
-    elif _ensure_in_cart(item):
-        flash(f'"{item.name}" added to cart!', "success")
+    try:
+        added = cart.add_item(current_user.id, item)
+    except cart.CartError as exc:
+        flash(exc.message, "danger")
     else:
-        flash(f'"{item.name}" is already in your cart.', "info")
+        if added:
+            flash(f'"{item.name}" added to cart!', "success")
+        else:
+            flash(f'"{item.name}" is already in your cart.', "info")
     return _redirect_back()
 
 
@@ -342,10 +321,6 @@ def order_detail(order_id: int) -> ResponseReturnValue:
 # ── CHECKOUT (JSON) ──────────────────────────────────
 # Both endpoints are CSRF-protected: cart.html sends the token in X-CSRFToken.
 
-# Provider ids are short ASCII tokens (e.g. order_Nx1..., pay_Nx1..., hex sig).
-_PAYMENT_FIELD_RE = re.compile(r"^[A-Za-z0-9_]{1,128}$")
-_PAYMENT_FIELDS = ("razorpay_order_id", "razorpay_payment_id", "razorpay_signature")
-
 
 @bp.route("/cart/create-order", methods=["POST"])
 @login_required
@@ -355,41 +330,23 @@ def create_razorpay_order() -> ResponseReturnValue:
         intent = start_checkout(current_user)
     except CheckoutError as exc:
         return jsonify({"error": exc.message}), exc.status
-
-    gateway = get_gateway()
-    payload: dict[str, Any] = {
-        "mode": gateway.name,
-        "order_id": intent.provider_order_id,
-        "amount": intent.amount_paise,
-        "currency": intent.currency,
-        "key": gateway.public_key,
-        "name": current_user.username,
-        "email": current_user.email_address,
-    }
-    if isinstance(gateway, MockGateway):
-        # Dev/test only (config refuses mock mode in production): hand back what
-        # Razorpay Checkout would return after a successful payment.
-        payment_id, signature = gateway.simulate_payment(intent.provider_order_id)
-        payload["mock_payment"] = {"razorpay_payment_id": payment_id, "razorpay_signature": signature}
-    return jsonify(payload)
+    return jsonify(checkout_client_payload(intent, current_user))
 
 
 @bp.route("/cart/verify-payment", methods=["POST"])
 @login_required
 def verify_payment() -> ResponseReturnValue:
     """Verify the provider signature and fulfil the order's item snapshot."""
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict) or not all(
-        isinstance(data.get(f), str) and _PAYMENT_FIELD_RE.fullmatch(data[f]) for f in _PAYMENT_FIELDS
-    ):
+    confirmation = parse_payment_confirmation(request.get_json(silent=True))
+    if confirmation is None:
         return jsonify({"error": "Invalid payment payload."}), 400
 
     try:
         result = complete_checkout(
             current_user,
-            order_id=data["razorpay_order_id"],
-            payment_id=data["razorpay_payment_id"],
-            signature=data["razorpay_signature"],
+            order_id=confirmation.order_id,
+            payment_id=confirmation.payment_id,
+            signature=confirmation.signature,
         )
     except CheckoutError as exc:
         return jsonify({"error": exc.message}), exc.status
@@ -403,11 +360,4 @@ def verify_payment() -> ResponseReturnValue:
                 "You will be refunded for those items.",
                 "warning",
             )
-    return jsonify(
-        {
-            "success": True,
-            "purchased": result.purchased,
-            "unavailable": result.unavailable,
-            "order_ids": result.order_ids,
-        }
-    )
+    return jsonify(result.to_json())

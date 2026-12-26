@@ -22,6 +22,7 @@ Guarantees:
 from __future__ import annotations
 
 import datetime as dt
+import re
 from dataclasses import dataclass, field
 from typing import Any, cast
 
@@ -30,7 +31,7 @@ from sqlalchemy import CursorResult, Update, update
 
 from market.extensions import db
 from market.models import Cart, Item, Order, PaymentIntent, User
-from market.payments import PaymentError, get_gateway
+from market.payments import MockGateway, PaymentError, get_gateway
 
 
 class CheckoutError(Exception):
@@ -56,6 +57,60 @@ class CheckoutResult:
     unavailable: list[str] = field(default_factory=list)
     order_ids: list[int] = field(default_factory=list)
     already_processed: bool = False
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the public JSON shape shared by the web and API endpoints."""
+        return {
+            "success": True,
+            "purchased": self.purchased,
+            "unavailable": self.unavailable,
+            "order_ids": self.order_ids,
+        }
+
+
+@dataclass(frozen=True)
+class PaymentConfirmation:
+    """Validated fields returned by Razorpay Checkout (or the mock gateway)."""
+
+    order_id: str
+    payment_id: str
+    signature: str
+
+
+# Provider ids are short ASCII tokens (e.g. order_Nx1..., pay_Nx1..., hex sig).
+_PAYMENT_FIELD_RE = re.compile(r"^[A-Za-z0-9_]{1,128}$")
+_PAYMENT_FIELDS = ("razorpay_order_id", "razorpay_payment_id", "razorpay_signature")
+
+
+def parse_payment_confirmation(data: object) -> PaymentConfirmation | None:
+    """Validate a verify-payment JSON body; return None if it is malformed."""
+    if not isinstance(data, dict):
+        return None
+    values = [data.get(name) for name in _PAYMENT_FIELDS]
+    if not all(isinstance(v, str) and _PAYMENT_FIELD_RE.fullmatch(v) for v in values):
+        return None
+    order_id, payment_id, signature = cast(list[str], values)
+    return PaymentConfirmation(order_id, payment_id, signature)
+
+
+def checkout_client_payload(intent: PaymentIntent, user: User) -> dict[str, Any]:
+    """Return what the browser needs to open the payment window for ``intent``."""
+    gateway = get_gateway()
+    payload: dict[str, Any] = {
+        "mode": gateway.name,
+        "order_id": intent.provider_order_id,
+        "amount": intent.amount_paise,
+        "currency": intent.currency,
+        "key": gateway.public_key,
+        "name": user.username,
+        "email": user.email_address,
+    }
+    if isinstance(gateway, MockGateway):
+        # Dev/test only (config refuses mock mode in production): hand back what
+        # Razorpay Checkout would return after a successful payment.
+        payment_id, signature = gateway.simulate_payment(intent.provider_order_id)
+        payload["mock_payment"] = {"razorpay_payment_id": payment_id, "razorpay_signature": signature}
+    return payload
 
 
 def start_checkout(user: User) -> PaymentIntent:
