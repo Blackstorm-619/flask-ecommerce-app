@@ -11,23 +11,14 @@ server-rendered Jinja pages.
 
 ## Screenshots
 
-<!--
-  Placeholder: drop screenshots into docs/screenshots/ and uncomment the lines below.
-  Suggested captures (1440×900, demo account signed in):
-    storefront.png      the shop floor, with one sold tray showing its brass plaque
-    product-drawer.png  an item drawer open, with its print, price and reviews
-    drying-line.png     "Your line" with two or three bought prints and their Relist buttons
--->
+The shop floor, with a bought print hanging on "Your line" and its tray in a
+private collection:
 
-| Storefront | Product drawer | Drying line |
-| --- | --- | --- |
-| _coming soon_ | _coming soon_ | _coming soon_ |
+![The shop floor and "Your line"](docs/screenshots/storefront.png)
 
-<!--
-![The shop floor](docs/screenshots/storefront.png)
+An item drawer with Add to cart and Buy now:
+
 ![An item drawer](docs/screenshots/product-drawer.png)
-![Your line, with Relist](docs/screenshots/drying-line.png)
--->
 
 ## Quick start
 
