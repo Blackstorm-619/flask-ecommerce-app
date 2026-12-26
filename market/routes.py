@@ -1,21 +1,85 @@
+"""Server-rendered (Jinja) pages and the checkout JSON endpoints."""
+
+from __future__ import annotations
+
 import hashlib
 import hmac
+from urllib.parse import urljoin, urlparse
 
 import razorpay
-from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
+from flask.typing import ResponseReturnValue
 from flask_login import current_user, login_required, login_user, logout_user
+from sqlalchemy.exc import IntegrityError
 
 from market.extensions import csrf, db
-from market.forms import CSRFForm, LoginForm, PurchaseItemForm, RegisterForm, ReviewForm, SellItemForm
+from market.forms import CSRFForm, LoginForm, PurchaseItemForm, RegisterForm, RelistItemForm, ReviewForm
 from market.models import Cart, Item, Order, ProductImage, Review, User
 
 bp = Blueprint("main", __name__)
+
+
+# ── HELPERS ──────────────────────────────────────────
+
+def _is_safe_redirect(target: str | None) -> bool:
+    """Return True if ``target`` is a relative or same-host http(s) URL."""
+    if not target or target.startswith(("//", "\\")):
+        return False
+    host = urlparse(request.host_url)
+    dest = urlparse(urljoin(request.host_url, target))
+    return dest.scheme in ("http", "https") and dest.netloc == host.netloc
+
+
+def _redirect_back(fallback_endpoint: str = "main.market_page") -> ResponseReturnValue:
+    """Redirect to the Referer if it is same-site, else to ``fallback_endpoint``."""
+    target = request.referrer
+    return redirect(target if _is_safe_redirect(target) else url_for(fallback_endpoint))
+
+
+def _has_purchased(user_id: int, item: Item) -> bool:
+    """Return True if the user owns ``item`` or has an order for it."""
+    return item.owner == user_id or db.session.query(
+        Order.query.filter_by(user_id=user_id, item_id=item.id).exists()
+    ).scalar()
+
+
+def _ensure_in_cart(item: Item) -> bool:
+    """Add ``item`` to the current user's cart. Returns False if already there."""
+    if Cart.query.filter_by(user_id=current_user.id, item_id=item.id).first():
+        return False
+    db.session.add(Cart(user_id=current_user.id, item_id=item.id))
+    try:
+        db.session.commit()
+    except IntegrityError:  # concurrent double-submit hit the unique constraint
+        db.session.rollback()
+        return False
+    return True
+
+
+def _check_purchasable(item: Item) -> str | None:
+    """Return an error message if the current user cannot buy ``item``."""
+    if item.owner == current_user.id:
+        return f'You already own "{item.name}".'
+    if not item.is_available:
+        return f'"{item.name}" is no longer available.'
+    return None
+
 
 # ── HOME ─────────────────────────────────────────────
 
 @bp.route('/')
 @bp.route('/home')
-def home_page():
+def home_page() -> ResponseReturnValue:
     return render_template(
         'home.html',
         total_items=Item.query.count(),
@@ -29,53 +93,47 @@ def home_page():
 
 @bp.route('/market', methods=['GET', 'POST'])
 @login_required
-def market_page():
-    purchase_form = PurchaseItemForm()
-    selling_form = SellItemForm()
+def market_page() -> ResponseReturnValue:
+    """List available and owned items. POST relists an owned item on the market."""
+    relist_form = RelistItemForm()
 
     if request.method == "POST":
-        sold_item = request.form.get('sold_item')
-        item = Item.query.filter_by(name=sold_item).first()
-        if item and current_user.can_sell(item):
-            item.sell(current_user)
-            flash(f"Sold {item.name} back to market!", "success")
-        elif sold_item:
-            flash(f"Something went wrong selling {sold_item}.", "danger")
+        item = db.session.get(Item, request.form.get('relist_item_id', type=int) or 0)
+        if relist_form.validate_on_submit() and item and current_user.can_relist(item):
+            # The wallet is display-only, so relisting does not credit it.
+            item.owner = None
+            db.session.commit()
+            flash(f'"{item.name}" is back on the market.', "success")
+        else:
+            flash("Could not relist that item.", "danger")
         return redirect(url_for('.market_page'))
 
     return render_template(
         'market.html',
-        items=Item.query.filter_by(owner=None),
-        owned_items=Item.query.filter_by(owner=current_user.id),
-        purchase_form=purchase_form,
-        selling_form=selling_form
+        items=Item.query.filter_by(owner=None).order_by(Item.name).all(),
+        owned_items=Item.query.filter_by(owner=current_user.id).order_by(Item.name).all(),
+        purchase_form=PurchaseItemForm(),
+        relist_form=relist_form
     )
 
 
 # ── ITEM DETAIL ──────────────────────────────────────
 
 @bp.route('/item/<int:item_id>')
-def item_detail(item_id):
-    item = Item.query.get_or_404(item_id)
+def item_detail(item_id: int) -> ResponseReturnValue:
+    item = db.get_or_404(Item, item_id)
 
     has_purchased = False
     in_cart = False
-
     if current_user.is_authenticated:
-        has_purchased = (
-            item.owner == current_user.id or
-            Order.query.filter_by(user_id=current_user.id, item_id=item_id).first() is not None
-        )
-        in_cart = Cart.query.filter_by(
-            user_id=current_user.id, item_id=item_id
-        ).first() is not None
+        has_purchased = _has_purchased(current_user.id, item)
+        in_cart = Cart.query.filter_by(user_id=current_user.id, item_id=item_id).first() is not None
 
     return render_template(
         'item_detail.html',
         item=item,
         images=ProductImage.query.filter_by(item_id=item_id).all(),
-        reviews=Review.query.filter_by(item_id=item_id)
-                 .order_by(Review.date_posted.desc()).all(),
+        reviews=Review.query.filter_by(item_id=item_id).order_by(Review.date_posted.desc()).all(),
         purchase_form=PurchaseItemForm(),
         review_form=ReviewForm(),
         has_purchased=has_purchased,
@@ -84,61 +142,75 @@ def item_detail(item_id):
     )
 
 
+@bp.route('/item/<int:item_id>/buy', methods=['POST'])
+@login_required
+def buy_now(item_id: int) -> ResponseReturnValue:
+    """Put the item in the cart and go straight to checkout."""
+    item = db.get_or_404(Item, item_id)
+    error = _check_purchasable(item)
+    if error:
+        flash(error, "danger")
+        return _redirect_back()
+    _ensure_in_cart(item)
+    return redirect(url_for('.cart_page'))
+
+
 # ── REVIEWS ──────────────────────────────────────────
 
 @bp.route('/item/<int:item_id>/review', methods=['POST'])
 @login_required
-def add_review(item_id):
-    item = Item.query.get_or_404(item_id)
+def add_review(item_id: int) -> ResponseReturnValue:
+    item = db.get_or_404(Item, item_id)
+    back = redirect(url_for('.item_detail', item_id=item_id))
 
-    has_purchased = (
-        item.owner == current_user.id or
-        Order.query.filter_by(user_id=current_user.id, item_id=item_id).first()
-    )
-    if not has_purchased:
+    if not _has_purchased(current_user.id, item):
         flash("You need to purchase this item before leaving a review.", "danger")
-        return redirect(url_for('.item_detail', item_id=item_id))
+        return back
 
-    if Review.query.filter_by(user_id=current_user.id, item_id=item_id).first():
-        flash("You have already reviewed this item.", "warning")
-        return redirect(url_for('.item_detail', item_id=item_id))
-
-    rating = request.form.get('rating', type=int)
-    comment = request.form.get('comment', '').strip()
-
-    if not rating or not (1 <= rating <= 5):
-        flash("Please select a rating between 1 and 5.", "danger")
-        return redirect(url_for('.item_detail', item_id=item_id))
-
-    if not comment:
-        flash("Please write a comment.", "danger")
-        return redirect(url_for('.item_detail', item_id=item_id))
+    form = ReviewForm()
+    if not form.validate_on_submit():
+        for errors in form.errors.values():
+            for err in errors:
+                flash(err, "danger")
+        return back
 
     db.session.add(Review(
         user_id=current_user.id,
         item_id=item_id,
-        rating=rating,
-        comment=comment
+        rating=form.rating.data,
+        comment=form.comment.data.strip(),
     ))
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:  # unique (user_id, item_id)
+        db.session.rollback()
+        flash("You have already reviewed this item.", "warning")
+        return back
+
     flash("Your review has been posted!", "success")
-    return redirect(url_for('.item_detail', item_id=item_id))
+    return back
 
 
 # ── AUTH ─────────────────────────────────────────────
 
 @bp.route('/register', methods=['GET', 'POST'])
-def register_page():
+def register_page() -> ResponseReturnValue:
     form = RegisterForm()
     if form.validate_on_submit():
         user = User(
-            username=form.username.data,
-            email_address=form.email_address.data,
+            username=form.username.data.strip(),
+            email_address=form.email_address.data.strip().lower(),
             password=form.password1.data
         )
         db.session.add(user)
-        db.session.commit()
+        try:
+            db.session.commit()
+        except IntegrityError:  # lost a race with another sign-up
+            db.session.rollback()
+            flash("That username or email address is already registered.", "danger")
+            return render_template('register.html', form=form)
         login_user(user)
+        current_app.logger.info("New user registered: id=%s", user.id)
         flash(f"Account created! Welcome, {user.username}", "success")
         return redirect(url_for('.market_page'))
 
@@ -150,20 +222,22 @@ def register_page():
 
 
 @bp.route('/login', methods=['GET', 'POST'])
-def login_page():
+def login_page() -> ResponseReturnValue:
     form = LoginForm()
     if form.validate_on_submit():
-        user = User.query.filter_by(username=form.username.data).first()
+        user = User.query.filter_by(username=form.username.data.strip()).first()
         if user and user.check_password_correction(form.password.data):
             login_user(user)
             flash(f"Welcome back, {user.username}!", "success")
-            return redirect(url_for('.market_page'))
+            next_url = request.args.get('next')
+            return redirect(next_url if _is_safe_redirect(next_url) else url_for('.market_page'))
+        current_app.logger.info("Failed login for username=%r", form.username.data)
         flash("Username and password do not match.", "danger")
     return render_template('login.html', form=form)
 
 
-@bp.route('/logout')
-def logout_page():
+@bp.route('/logout', methods=['POST'])
+def logout_page() -> ResponseReturnValue:
     logout_user()
     flash("You have been logged out.", "info")
     return redirect(url_for('.home_page'))
@@ -173,86 +247,51 @@ def logout_page():
 
 @bp.route('/cart')
 @login_required
-def cart_page():
+def cart_page() -> ResponseReturnValue:
     entries = Cart.query.filter_by(user_id=current_user.id).all()
 
-    valid_entries = []
-    for entry in entries:
-        if entry.item.owner is None:
-            valid_entries.append(entry)
-        else:
-            db.session.delete(entry)
-    db.session.commit()
+    # Drop entries for items that have since been bought by someone else.
+    stale = [e for e in entries if not e.item.is_available]
+    for entry in stale:
+        db.session.delete(entry)
+    if stale:
+        db.session.commit()
+        flash(f"{len(stale)} item(s) in your cart were sold and have been removed.", "warning")
 
     cart_items = [
-        {
-            'cart_id': e.id,
-            'item':     e.item,
-            'quantity': e.quantity,
-            'subtotal': e.item.price * e.quantity,
-        }
-        for e in valid_entries
+        {'cart_id': e.id, 'item': e.item, 'subtotal': e.item.price}
+        for e in entries if e not in stale
     ]
-
-    total = sum(i['subtotal'] for i in cart_items)
     return render_template(
         'cart.html',
         cart_items=cart_items,
-        total=total,
-        can_afford=current_user.budget >= total
+        total=sum(row['subtotal'] for row in cart_items),
     )
 
 
 @bp.route('/cart/add/<int:item_id>', methods=['POST'])
 @login_required
-def add_to_cart(item_id):
-    item = Item.query.get_or_404(item_id)
-
-    if item.owner:
-        flash(f'"{item.name}" is no longer available.', "danger")
-        return redirect(request.referrer or url_for('.market_page'))
-
-    quantity = max(1, request.form.get('quantity', 1, type=int))
-    existing = Cart.query.filter_by(user_id=current_user.id, item_id=item_id).first()
-
-    if existing:
-        existing.quantity += quantity
-        flash(f'Updated quantity for "{item.name}".', "info")
-    else:
-        db.session.add(Cart(user_id=current_user.id, item_id=item_id, quantity=quantity))
+def add_to_cart(item_id: int) -> ResponseReturnValue:
+    item = db.get_or_404(Item, item_id)
+    error = _check_purchasable(item)
+    if error:
+        flash(error, "danger")
+    elif _ensure_in_cart(item):
         flash(f'"{item.name}" added to cart!', "success")
-
-    db.session.commit()
-    return redirect(request.referrer or url_for('.market_page'))
+    else:
+        flash(f'"{item.name}" is already in your cart.', "info")
+    return _redirect_back()
 
 
 @bp.route('/cart/remove/<int:cart_id>', methods=['POST'])
 @login_required
-def remove_from_cart(cart_id):
-    entry = Cart.query.get_or_404(cart_id)
-    if entry.user_id == current_user.id:
-        db.session.delete(entry)
-        db.session.commit()
-        flash("Item removed from cart.", "info")
-    return redirect(url_for('.cart_page'))
-
-
-@bp.route('/cart/update/<int:cart_id>', methods=['POST'])
-@login_required
-def update_cart(cart_id):
-    entry = Cart.query.get_or_404(cart_id)
+def remove_from_cart(cart_id: int) -> ResponseReturnValue:
+    entry = db.get_or_404(Cart, cart_id)
     if entry.user_id != current_user.id:
-        return redirect(url_for('.cart_page'))
-
-    quantity = request.form.get('quantity', 1, type=int)
-    if quantity < 1:
-        db.session.delete(entry)
-        flash("Item removed from cart.", "info")
-    else:
-        entry.quantity = quantity
-        flash("Cart updated.", "success")
-
+        abort(404)
+    db.session.delete(entry)
     db.session.commit()
+    flash("Item removed from cart.", "info")
     return redirect(url_for('.cart_page'))
 
 
@@ -260,9 +299,12 @@ def update_cart(cart_id):
 
 @bp.route('/profile')
 @login_required
-def profile_page():
-    orders = Order.query.filter_by(user_id=current_user.id)\
-                        .order_by(Order.date_ordered.desc()).all()
+def profile_page() -> ResponseReturnValue:
+    orders = (
+        Order.query.filter_by(user_id=current_user.id)
+        .order_by(Order.date_ordered.desc())
+        .all()
+    )
     return render_template(
         'profile.html',
         orders=orders,
@@ -274,11 +316,10 @@ def profile_page():
 
 @bp.route('/orders/<int:order_id>')
 @login_required
-def order_detail(order_id):
-    order = Order.query.get_or_404(order_id)
+def order_detail(order_id: int) -> ResponseReturnValue:
+    order = db.get_or_404(Order, order_id)
     if order.user_id != current_user.id:
-        flash("You don't have permission to view this order.", "danger")
-        return redirect(url_for('.profile_page'))
+        abort(404)  # don't reveal that the order exists
     return render_template('order_detail.html', order=order)
 
 
@@ -294,16 +335,13 @@ def _razorpay_client() -> razorpay.Client:
 @bp.route('/cart/create-order', methods=['POST'])
 @csrf.exempt
 @login_required
-def create_razorpay_order():
+def create_razorpay_order() -> ResponseReturnValue:
     entries = Cart.query.filter_by(user_id=current_user.id).all()
 
     if not entries:
         return jsonify({'error': 'Cart is empty'}), 400
 
-    total_paise = sum(
-        e.item.price * e.quantity * 100
-        for e in entries if e.item.owner is None
-    )
+    total_paise = sum(e.item.price * 100 for e in entries if e.item.is_available)
 
     if total_paise == 0:
         return jsonify({'error': 'No valid items'}), 400
@@ -326,7 +364,7 @@ def create_razorpay_order():
 @bp.route('/cart/verify-payment', methods=['POST'])
 @csrf.exempt
 @login_required
-def verify_payment():
+def verify_payment() -> ResponseReturnValue:
     data = request.get_json()
 
     body = data['razorpay_order_id'] + '|' + data['razorpay_payment_id']
@@ -344,16 +382,14 @@ def verify_payment():
 
     for entry in entries:
         item = entry.item
-        if item.owner is not None:
+        if not item.is_available:
             db.session.delete(entry)
             continue
         item.owner = current_user.id
-        current_user.budget -= item.price * entry.quantity
         db.session.add(Order(
             user_id=current_user.id,
             item_id=item.id,
-            quantity=entry.quantity,
-            total_price=item.price * entry.quantity,
+            total_price=item.price,
             status='Completed'
         ))
         db.session.delete(entry)

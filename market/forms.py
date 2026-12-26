@@ -6,12 +6,13 @@ from market.models import User
 
 class RegisterForm(FlaskForm):
     def validate_username(self, username_to_check):
-        user = User.query.filter_by(username=username_to_check.data).first()
+        user = User.query.filter_by(username=(username_to_check.data or '').strip()).first()
         if user:
             raise ValidationError('Username already exists! Please try a different username')
 
     def validate_email_address(self, email_address_to_check):
-        email_address = User.query.filter_by(email_address=email_address_to_check.data).first()
+        normalized = (email_address_to_check.data or '').strip().lower()
+        email_address = User.query.filter_by(email_address=normalized).first()
         if email_address:
             raise ValidationError('Email Address already exists! Please try a different email address')
 
@@ -32,8 +33,8 @@ class PurchaseItemForm(FlaskForm):
     submit = SubmitField(label='Purchase Item!')
 
 
-class SellItemForm(FlaskForm):
-    submit = SubmitField(label='Sell Item!')
+class RelistItemForm(FlaskForm):
+    submit = SubmitField(label='Relist Item')
 
 
 class ReviewForm(FlaskForm):

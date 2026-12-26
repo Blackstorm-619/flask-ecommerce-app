@@ -6,6 +6,7 @@ Use :func:`create_app` to build an app instance; there is no module-level
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from dotenv import load_dotenv
@@ -44,9 +45,14 @@ def create_app(env_name: str | None = None, overrides: dict[str, Any] | None = N
     # this app without import-time side effects.
     from market import models  # noqa: F401
     from market.cli import register_cli
+    from market.errors import register_error_handlers
     from market.routes import bp as main_bp
 
     app.register_blueprint(main_bp)
+    register_error_handlers(app)
     register_cli(app)
+
+    # Flask's default handler logs to stderr; show INFO and above outside tests.
+    app.logger.setLevel(logging.DEBUG if app.debug else logging.INFO)
 
     return app
