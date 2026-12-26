@@ -36,12 +36,18 @@ class GatewayOrder:
 
 
 class PaymentGateway(Protocol):
+    """Interface every payment provider implements."""
+
     name: str
     public_key: str | None
 
-    def create_order(self, amount_paise: int, receipt: str) -> GatewayOrder: ...
+    def create_order(self, amount_paise: int, receipt: str) -> GatewayOrder:
+        """Create a provider-side order for ``amount_paise`` (amount fixed server-side)."""
+        ...
 
-    def verify_signature(self, order_id: str, payment_id: str, signature: str) -> bool: ...
+    def verify_signature(self, order_id: str, payment_id: str, signature: str) -> bool:
+        """Return True if ``signature`` proves ``payment_id`` paid ``order_id``."""
+        ...
 
 
 def _sign(secret: str, order_id: str, payment_id: str) -> str:
@@ -49,7 +55,7 @@ def _sign(secret: str, order_id: str, payment_id: str) -> str:
     return hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
 
 
-def _signature_matches(secret: str, order_id: str, payment_id: str, signature: str) -> bool:
+def _signature_matches(secret: str, order_id: str, payment_id: str, signature: object) -> bool:
     if not isinstance(signature, str):
         return False
     # Constant-time comparison so the signature can't be guessed byte by byte.
@@ -69,6 +75,7 @@ class RazorpayGateway:
         self._client = razorpay.Client(auth=(key_id, key_secret))
 
     def create_order(self, amount_paise: int, receipt: str) -> GatewayOrder:
+        """Create a Razorpay order; raise :class:`PaymentError` on any provider failure."""
         try:
             order = self._client.order.create(
                 {"amount": amount_paise, "currency": CURRENCY, "receipt": receipt, "payment_capture": 1}
@@ -80,6 +87,7 @@ class RazorpayGateway:
         return GatewayOrder(id=order["id"], amount_paise=amount_paise, currency=order.get("currency", CURRENCY))
 
     def verify_signature(self, order_id: str, payment_id: str, signature: str) -> bool:
+        """Check Razorpay's HMAC-SHA256 checkout signature."""
         return _signature_matches(self._secret, order_id, payment_id, signature)
 
 
@@ -93,9 +101,11 @@ class MockGateway:
         self._secret = secret
 
     def create_order(self, amount_paise: int, receipt: str) -> GatewayOrder:
+        """Return a fake order id; nothing leaves the process."""
         return GatewayOrder(id=f"mock_order_{secrets.token_hex(8)}", amount_paise=amount_paise)
 
     def verify_signature(self, order_id: str, payment_id: str, signature: str) -> bool:
+        """Check a signature produced by :meth:`simulate_payment`."""
         return _signature_matches(self._secret, order_id, payment_id, signature)
 
     def simulate_payment(self, order_id: str) -> tuple[str, str]:

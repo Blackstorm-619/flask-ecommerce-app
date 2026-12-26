@@ -27,6 +27,7 @@ def create_app(env_name: str | None = None, overrides: dict[str, Any] | None = N
 
     Raises:
         market.config.ConfigError: if required configuration is missing.
+
     """
     load_dotenv()
 

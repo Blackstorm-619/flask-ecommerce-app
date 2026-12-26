@@ -7,3 +7,45 @@ filterwarnings = [
     "ignore::DeprecationWarning:razorpay.*",
     "ignore::DeprecationWarning:pkg_resources.*",
 ]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = ["migrations"]  # Alembic-generated
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "SIM",      # simplify
+    "S",        # bandit (security)
+    "D",        # pydocstyle
+    "ANN",      # annotations
+    "RUF",
+]
+ignore = [
+    "D203", "D213",   # conflicting docstring layout rules (use D211 + D212)
+    "D105", "D107",   # magic methods / __init__ documented on the class
+    "ANN401",         # Any is acceptable at JSON boundaries
+    "RUF001",         # ₹ and – are intentional in user-facing strings
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "D", "ANN"]   # asserts + fixture credentials are expected in tests
+"migrations/**" = ["D", "ANN"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["market"]
+strict = true
+warn_unreachable = true
+# Flask-SQLAlchemy's legacy db.Model subclasses are dynamically typed.
+disallow_subclassing_any = false
+
+[[tool.mypy.overrides]]
+# These libraries ship no type information (no py.typed / stubs available).
+module = ["razorpay", "razorpay.*", "flask_bcrypt", "flask_migrate", "flask_login", "flask_login.*", "flask_wtf", "flask_wtf.*"]
+ignore_missing_imports = true
