@@ -442,9 +442,9 @@
 
    <!-- Breadcrumb -->
    <div class="breadcrumb-bar">
-      <a href="{{ url_for('home_page') }}"><i class="fas fa-home"></i> Home</a>
+      <a href="{{ url_for('main.home_page') }}"><i class="fas fa-home"></i> Home</a>
       <span class="sep">›</span>
-      <a href="{{ url_for('market_page') }}">Market</a>
+      <a href="{{ url_for('main.market_page') }}">Market</a>
       <span class="sep">›</span>
       <span class="current">{{ item.name }}</span>
    </div>
@@ -502,7 +502,7 @@
             <div style="text-align:right">
                <div class="price-label">Your Balance</div>
                <div style="font-weight:700; color:var(--text-primary); font-size:1rem">
-                  <i class="fas fa-rupee-sign" style="font-size:0.8rem; color:var(--accent)"></i>
+                  <i class="fas fa-wallet" style="font-size:0.8rem; color:var(--accent)"></i>
                   {{ current_user.prettier_budget }}
                </div>
             </div>
@@ -516,7 +516,7 @@
          <div class="action-buttons">
 
             <!-- Back -->
-            <a href="{{ url_for('market_page') }}" class="btn-back">
+            <a href="{{ url_for('main.market_page') }}" class="btn-back">
                <i class="fas fa-arrow-left"></i> Back
             </a>
 
@@ -524,7 +524,7 @@
                {% if not item.owner %}
 
                   <!-- Add to Cart -->
-                  <form action="{{ url_for('add_to_cart', item_id=item.id) }}" method="POST">
+                  <form action="{{ url_for('main.add_to_cart', item_id=item.id) }}" method="POST">
                      {{ csrf_form.hidden_tag() }}
                      <button type="submit" class="btn-buy-detail" style="background:#2980b9;">
                         {% if in_cart %}
@@ -538,10 +538,8 @@
                   <!-- Buy Now -->
                   <button class="btn-buy-detail"
                      data-toggle="modal"
-                     data-target="#Modal-BuyDetail-{{ item.id }}"
-                     {% if not current_user.can_purchase(item) %}disabled{% endif %}>
-                     <i class="fas fa-bolt"></i>
-                     {% if current_user.can_purchase(item) %}Buy Now{% else %}Insufficient Balance{% endif %}
+                     data-target="#Modal-BuyDetail-{{ item.id }}">
+                     <i class="fas fa-bolt"></i> Buy Now
                   </button>
 
                {% else %}
@@ -551,7 +549,7 @@
                {% endif %}
 
             {% else %}
-               <a href="{{ url_for('login_page') }}" class="btn-buy-detail" style="text-decoration:none">
+               <a href="{{ url_for('main.login_page') }}" class="btn-buy-detail" style="text-decoration:none">
                   <i class="fas fa-sign-in-alt"></i> Login to Buy
                </a>
             {% endif %}
@@ -645,7 +643,7 @@
       {% if current_user.is_authenticated and has_purchased %}
       <div class="write-review-box">
          <div class="write-review-title"><i class="fas fa-pen mr-2" style="color:var(--accent)"></i>Write a Review</div>
-         <form method="POST" action="{{ url_for('add_review', item_id=item.id) }}">
+         <form method="POST" action="{{ url_for('main.add_review', item_id=item.id) }}">
             {{ review_form.hidden_tag() }}
             <div class="star-picker">
                <input type="radio" name="rating" id="s5" value="5"><label for="s5">★</label>
@@ -668,7 +666,7 @@
       {% else %}
       <div style="color:var(--text-muted); font-size:0.85rem; margin-top:1rem; padding:1rem; background:var(--bg-card); border-radius:10px; border:1px solid var(--border)">
          <i class="fas fa-sign-in-alt mr-1" style="color:var(--accent)"></i>
-         <a href="{{ url_for('login_page') }}" style="color:var(--accent)">Login</a> to write a review.
+         <a href="{{ url_for('main.login_page') }}" style="color:var(--accent)">Login</a> to write a review.
       </div>
       {% endif %}
 
@@ -687,16 +685,15 @@
             <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
          </div>
          <div class="modal-body" style="padding:1.5rem">
-            <form method="POST" action="{{ url_for('market_page') }}">
+            <form method="POST" action="{{ url_for('main.buy_now', item_id=item.id) }}">
                {{ purchase_form.hidden_tag() }}
                <p style="font-size:1rem; font-weight:600; text-align:center; margin-bottom:0.5rem">
                   Buy <strong>{{ item.name }}</strong> for
                   <span style="color:var(--accent)"><i class="fas fa-rupee-sign"></i>{{ item.price }}</span>?
                </p>
                <p style="color:var(--text-muted); font-size:0.85rem; text-align:center; margin-bottom:1.2rem">
-                  This will be deducted from your balance.
+                  You'll be taken to secure checkout.
                </p>
-               <input name="purchased_item" type="hidden" value="{{ item.name }}">
                <button type="submit" style="background:rgba(46,204,113,0.15); border:1px solid rgba(46,204,113,0.4); color:#2ecc71; font-weight:700; width:100%; padding:10px; border-radius:8px; cursor:pointer; transition:all 0.2s ease">
                   <i class="fas fa-check mr-1"></i> Confirm Purchase
                </button>

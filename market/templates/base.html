@@ -210,7 +210,7 @@
    </head>
    <body>
     <nav class="navbar navbar-expand-md navbar-dark">
-      <a class="navbar-brand" href="{{ url_for('home_page') }}">
+      <a class="navbar-brand" href="{{ url_for('main.home_page') }}">
          <div class="brand-icon"><i class="fas fa-store"></i></div>
          AP Market
       </a>
@@ -220,12 +220,12 @@
       <div class="collapse navbar-collapse" id="navbarNav">
         <ul class="navbar-nav mr-auto">
             <li class="nav-item">
-                <a class="nav-link" href="{{ url_for('home_page') }}">
+                <a class="nav-link" href="{{ url_for('main.home_page') }}">
                     <i class="fas fa-home mr-1"></i>Home
                 </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link" href="{{ url_for('market_page') }}">
+                <a class="nav-link" href="{{ url_for('main.market_page') }}">
                     <i class="fas fa-shopping-bag mr-1"></i>Market
                 </a>
             </li>
@@ -235,7 +235,7 @@
           <ul class="navbar-nav align-items-center" style="gap:6px">
               <!-- Cart link with item count badge -->
               <li class="nav-item nav-cart">
-                  <a class="nav-link" href="{{ url_for('cart_page') }}">
+                  <a class="nav-link" href="{{ url_for('main.cart_page') }}">
                       <i class="fas fa-shopping-cart mr-1"></i>Cart
                       {% set cart_count = current_user.cart_entries|length %}
                       {% if cart_count > 0 %}
@@ -246,29 +246,33 @@
               <!-- Budget -->
               <li class="nav-item">
                   <a class="nav-link nav-budget" style="pointer-events:none">
-                      <i class="fas fa-rupee-sign mr-1"></i>{{ current_user.prettier_budget }}
+                      <i class="fas fa-wallet mr-1"></i>{{ current_user.prettier_budget }}
                   </a>
               </li>
               <!-- Username -->
               <li class="nav-item">
-                  <a class="nav-link nav-welcome" href="{{ url_for('profile_page') }}">
+                  <a class="nav-link nav-welcome" href="{{ url_for('main.profile_page') }}">
                       <i class="fas fa-user-circle mr-1"></i>{{ current_user.username }}
                   </a>
               </li>
               <!-- Logout -->
               <li class="nav-item">
-                  <a class="nav-link btn-nav-auth" href="{{ url_for('logout_page') }}">
-                      <i class="fas fa-sign-out-alt mr-1"></i>Logout
-                  </a>
+                  <!-- POST so other sites can't log users out via a link/image -->
+                  <form method="POST" action="{{ url_for('main.logout_page') }}" class="m-0">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="nav-link btn-nav-auth" style="background:none;cursor:pointer">
+                          <i class="fas fa-sign-out-alt mr-1"></i>Logout
+                      </button>
+                  </form>
               </li>
           </ul>
         {% else %}
           <ul class="navbar-nav align-items-center" style="gap:6px">
               <li class="nav-item">
-                  <a class="nav-link btn-nav-auth" href="{{ url_for('login_page') }}">Login</a>
+                  <a class="nav-link btn-nav-auth" href="{{ url_for('main.login_page') }}">Login</a>
               </li>
               <li class="nav-item">
-                  <a class="nav-link btn-nav-register" href="{{ url_for('register_page') }}">Register</a>
+                  <a class="nav-link btn-nav-register" href="{{ url_for('main.register_page') }}">Register</a>
               </li>
           </ul>
         {% endif %}

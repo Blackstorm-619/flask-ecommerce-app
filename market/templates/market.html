@@ -162,7 +162,7 @@
 
                         <!-- DETAILS -->
                         <a class="btn-detail-sm"
-                           href="{{ url_for('item_detail', item_id=item.id) }}">
+                           href="{{ url_for('main.item_detail', item_id=item.id) }}">
                            Details
                         </a>
 
@@ -174,7 +174,7 @@
                         </button>
 
                         <!-- ADD TO CART -->
-                        <form action="{{ url_for('add_to_cart', item_id=item.id) }}"
+                        <form action="{{ url_for('main.add_to_cart', item_id=item.id) }}"
                               method="POST"
                               style="display:inline;">
                               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -220,14 +220,14 @@
 
                <div style="display:flex; gap:6px;">
                   <a class="btn-detail-sm"
-                     href="{{ url_for('item_detail', item_id=owned_item.id) }}">
+                     href="{{ url_for('main.item_detail', item_id=owned_item.id) }}">
                      <i class="fas fa-eye"></i>
                   </a>
 
-                  <button class="btn-sell-sm"
+                  <button class="btn-relist-sm"
                      data-toggle="modal"
-                     data-target="#Modal-SellingConfirm-{{ owned_item.id }}">
-                     Sell
+                     data-target="#Modal-RelistConfirm-{{ owned_item.id }}">
+                     Relist
                   </button>
                </div>
             </div>

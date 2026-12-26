@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block title %}Order #{{ order.id }} — AP Market{% endblock %}
+{% block content %}
+
+<style>
+   .order-wrapper { max-width: 720px; margin: 2.5rem auto; padding: 0 1.5rem; }
+   .order-back { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 0.85rem; text-decoration: none; margin-bottom: 1.2rem; }
+   .order-back:hover { color: var(--accent); text-decoration: none; }
+   .back-to-shop { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 1.4rem; padding: 9px 18px; border-radius: 9px; background: var(--accent); color: #0d0d0d; font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.92rem; text-decoration: none; transition: background 0.15s; }
+   .back-to-shop:hover { background: var(--accent-hover); color: #0d0d0d; text-decoration: none; }
+   .order-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 2rem; }
+   .order-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1.2rem; margin-bottom: 1.2rem; border-bottom: 1px solid var(--border); }
+   .order-title { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1.5rem; margin: 0; }
+   .status-pill { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: var(--accent-dim); color: var(--accent); }
+   .status-pill.completed { background: rgba(46,204,113,0.12); color: var(--success); }
+   .detail-row { display: flex; justify-content: space-between; margin-bottom: 0.8rem; font-size: 0.92rem; }
+   .detail-row .label { color: var(--text-muted); }
+   .detail-row .value { font-weight: 600; text-align: right; }
+   .detail-row .value a { color: var(--text-primary); }
+   .detail-row .value a:hover { color: var(--accent); text-decoration: none; }
+   .total-row { display: flex; justify-content: space-between; align-items: center; margin-top: 1.2rem; padding-top: 1.2rem; border-top: 1px solid var(--border); }
+   .total-label { font-family: 'Syne', sans-serif; font-weight: 700; }
+   .total-value { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1.4rem; color: var(--accent); }
+</style>
+
+<div class="order-wrapper">
+   <a href="{{ url_for('main.market_page') }}" class="back-to-shop"><i class="fas fa-arrow-left"></i> Back to shop</a>
+   <a href="{{ url_for('main.profile_page') }}" class="order-back ml-3">Order history</a>
+
+   <div class="order-card">
+      <div class="order-head">
+         <h1 class="order-title">Order #{{ order.id }}</h1>
+         <span class="status-pill {{ 'completed' if order.status == 'Completed' else '' }}">{{ order.status }}</span>
+      </div>
+
+      <div class="detail-row">
+         <span class="label">Item</span>
+         <span class="value"><a href="{{ url_for('main.item_detail', item_id=order.item.id) }}">{{ order.item.name }}</a></span>
+      </div>
+      <div class="detail-row">
+         <span class="label">Barcode</span>
+         <span class="value" style="font-family:monospace">{{ order.item.barcode }}</span>
+      </div>
+      <div class="detail-row">
+         <span class="label">Ordered on</span>
+         <span class="value">{{ order.date_ordered.strftime('%d %b %Y, %H:%M') if order.date_ordered else '—' }}</span>
+      </div>
+
+      <div class="total-row">
+         <span class="total-label">Total paid</span>
+         <span class="total-value">&#8377;{{ order.total_price }}</span>
+      </div>
+   </div>
+</div>
+
+{% endblock %}

@@ -1,26 +1,63 @@
-from flask import Flask
-from flask_sqlalchemy import SQLAlchemy
-from flask_bcrypt import Bcrypt
-from flask_login import LoginManager
-from flask_wtf.csrf import CSRFProtect
+"""AP Market Flask application package.
+
+Use :func:`create_app` to build an app instance; there is no module-level
+``app`` so that tests and CLI commands can choose their own configuration.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
 from dotenv import load_dotenv
-import os
+from flask import Flask
 
-load_dotenv()
+from market.config import load_config
+from market.extensions import bcrypt, csrf, db, login_manager, migrate
 
-app = Flask(__name__)
-app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URI')
-app.config['SECRET_KEY'] = os.getenv('SECRET_KEY')
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['RAZORPAY_KEY_ID'] = os.getenv('RAZORPAY_KEY_ID')
-app.config['RAZORPAY_KEY_SECRET'] = os.getenv('RAZORPAY_KEY_SECRET')
+__version__ = "1.0.0"
 
-db = SQLAlchemy(app)
-bcrypt = Bcrypt(app)
-csrf = CSRFProtect(app)
-app.config['WTF_CSRF_HEADERS'] = ['X-CSRFToken']
-login_manager = LoginManager(app)
-login_manager.login_view = "login_page"
-login_manager.login_message_category = "info"
 
-from market import routes
+def create_app(env_name: str | None = None, overrides: dict[str, Any] | None = None) -> Flask:
+    """Create and configure the Flask application.
+
+    Args:
+        env_name: ``development``, ``testing`` or ``production``. Defaults to
+            the ``APP_ENV`` environment variable (and to ``production`` if
+            that is unset).
+        overrides: Extra config values applied after validation (tests only).
+
+    Raises:
+        market.config.ConfigError: if required configuration is missing.
+
+    """
+    load_dotenv()
+
+    app = Flask(__name__)
+    app.config.from_mapping(load_config(env_name))
+    if overrides:
+        app.config.update(overrides)
+
+    db.init_app(app)
+    migrate.init_app(app, db)
+    bcrypt.init_app(app)
+    csrf.init_app(app)
+    login_manager.init_app(app)
+
+    # Imported here so models register with SQLAlchemy and routes bind to
+    # this app without import-time side effects.
+    from market import models  # noqa: F401
+    from market.api import bp as api_bp
+    from market.cli import register_cli
+    from market.errors import register_error_handlers
+    from market.routes import bp as main_bp
+
+    app.register_blueprint(main_bp)
+    app.register_blueprint(api_bp)
+    register_error_handlers(app)
+    register_cli(app)
+
+    # Flask's default handler logs to stderr; show INFO and above outside tests.
+    app.logger.setLevel(logging.DEBUG if app.debug else logging.INFO)
+
+    return app
