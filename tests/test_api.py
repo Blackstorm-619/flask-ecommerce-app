@@ -11,7 +11,7 @@ from flask.testing import FlaskClient
 
 from market import create_app
 from market.extensions import db
-from market.models import Cart, Item, Order, User
+from market.models import Cart, Item, Order, PaymentIntent, User
 
 API = "/api/v1"
 PASSWORD = "secret123"  # matches conftest's seeded users
@@ -259,6 +259,48 @@ def test_full_mock_checkout_flow(alice_api: FlaskClient, app: Flask) -> None:
     with app.app_context():
         assert db.session.query(Order).count() == 1
         assert db.session.query(Cart).count() == 0
+
+
+def test_buy_now_charges_only_the_chosen_item(alice_api: FlaskClient, app: Flask) -> None:
+    with app.app_context():
+        first, second = db.session.execute(db.select(Item.id).order_by(Item.id).limit(2)).scalars().all()
+    alice_api.post(f"{API}/cart", json={"item_id": first})
+    alice_api.post(f"{API}/cart", json={"item_id": second})
+    price = alice_api.get(f"{API}/items/{second}").get_json()["price"]
+
+    order = alice_api.post(f"{API}/checkout/order", json={"item_ids": [second]}).get_json()
+    assert order["amount"] == price * 100
+    confirmation = {"razorpay_order_id": order["order_id"], **order["mock_payment"]}
+    assert alice_api.post(f"{API}/checkout/verify", json=confirmation).status_code == 200
+
+    # The other cart item is untouched and still for sale.
+    cart = alice_api.get(f"{API}/cart").get_json()
+    assert [i["id"] for i in cart["items"]] == [first]
+    assert [i["id"] for i in alice_api.get(f"{API}/collection").get_json()["items"]] == [second]
+
+
+def test_buy_now_requires_the_item_in_the_cart(alice_api: FlaskClient, app: Flask) -> None:
+    resp = alice_api.post(f"{API}/checkout/order", json={"item_ids": [first_item_id(app)]})
+    assert resp.status_code == 400
+    assert resp.get_json()["error"] == "That item isn't in your cart."
+
+
+def test_buy_now_rejects_ids_partly_outside_the_cart(alice_api: FlaskClient, app: Flask) -> None:
+    with app.app_context():
+        first, second = db.session.execute(db.select(Item.id).order_by(Item.id).limit(2)).scalars().all()
+    alice_api.post(f"{API}/cart", json={"item_id": first})
+    resp = alice_api.post(f"{API}/checkout/order", json={"item_ids": [first, second]})
+    assert resp.status_code == 400
+    assert resp.get_json()["error"] == "That item isn't in your cart."
+    with app.app_context():
+        assert db.session.query(PaymentIntent).count() == 0
+
+
+@pytest.mark.parametrize("item_ids", [[], "1", [True], ["1"], [1.5], list(range(101))])
+def test_buy_now_rejects_bad_item_ids(alice_api: FlaskClient, item_ids: object) -> None:
+    resp = alice_api.post(f"{API}/checkout/order", json={"item_ids": item_ids})
+    assert resp.status_code == 400
+    assert "item_ids" in resp.get_json()["error"]
 
 
 @pytest.mark.parametrize(

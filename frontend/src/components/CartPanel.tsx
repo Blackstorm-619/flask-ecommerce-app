@@ -1,78 +1,26 @@
 import { useState } from "react";
-import { createPortal } from "react-dom";
 
-import { ApiError, api } from "../api/client";
-import type { CheckoutOrder, Item } from "../api/types";
+import { ApiError } from "../api/client";
+import type { Item } from "../api/types";
 import { formatRupees } from "../lib/format";
-import { PaymentCancelled, payWithRazorpay } from "../lib/razorpay";
-import { type PendingPayment, useShop } from "../shop";
-import { PaymentWindow } from "./PaymentWindow";
+import { useCheckout } from "../lib/useCheckout";
+import { useShop } from "../shop";
 import { Print } from "./Print";
 import { Sheet } from "./Sheet";
-
-type Phase = "cart" | "starting" | "paying" | "verifying";
 
 interface Props {
   onClose: () => void;
   onOpenItem: (itemId: number) => void;
 }
 
-function message(err: unknown, fallback: string): string {
-  return err instanceof ApiError || err instanceof Error ? err.message : fallback;
-}
-
 export function CartPanel({ onClose, onOpenItem }: Props) {
-  const { cart, cartError, removeFromCart, reloadCart, pendingPayment, confirmPayment, confirming } = useShop();
-  const [phase, setPhase] = useState<Phase>("cart");
-  const [order, setOrder] = useState<CheckoutOrder | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { cart, cartError, removeFromCart, reloadCart, pendingPayment, confirming } = useShop();
+  // On success the panel closes before the prints move to the line.
+  const checkout = useCheckout(onClose);
+  const { phase, busy, error, setError } = checkout;
   const [removing, setRemoving] = useState<number | null>(null);
 
   const items = cart?.items ?? [];
-  const busy = phase !== "cart";
-
-  async function confirm(pending: PendingPayment) {
-    setPhase("verifying");
-    setError(null);
-    try {
-      // On success the panel closes before the prints move to the line.
-      await confirmPayment(pending, onClose);
-    } catch (err) {
-      setOrder(null);
-      setPhase("cart");
-      setError(message(err, "The payment couldn't be confirmed."));
-    }
-  }
-
-  async function startPayment() {
-    setPhase("starting");
-    setError(null);
-    let current: CheckoutOrder;
-    try {
-      current = await api.startCheckout();
-    } catch (err) {
-      setPhase("cart");
-      setError(message(err, "Couldn't start checkout. Try again."));
-      void reloadCart();
-      return;
-    }
-    if (current.mode === "mock") {
-      setOrder(current);
-      setPhase("paying");
-      return;
-    }
-    try {
-      const confirmation = await payWithRazorpay(current);
-      await confirm({ order: current, confirmation });
-    } catch (err) {
-      setPhase("cart");
-      setError(
-        err instanceof PaymentCancelled
-          ? "Payment cancelled. You weren't charged."
-          : message(err, "The payment didn't go through. Try again."),
-      );
-    }
-  }
 
   async function onRemove(item: Item) {
     setRemoving(item.id);
@@ -94,7 +42,7 @@ export function CartPanel({ onClose, onOpenItem }: Props) {
       <p className="cart__notice">
         Your payment of {formatRupees(pendingPayment.order.amount / 100)} hasn't been confirmed yet. Don't pay again.
       </p>
-      <button className="btn btn--ink btn--wide" type="button" onClick={() => void confirm(pendingPayment)} disabled={busy || confirming}>
+      <button className="btn btn--ink btn--wide" type="button" onClick={() => void checkout.confirm(pendingPayment)} disabled={busy || confirming}>
         {phase === "verifying" || confirming ? "Confirming…" : "Retry confirming payment"}
       </button>
     </div>
@@ -104,7 +52,7 @@ export function CartPanel({ onClose, onOpenItem }: Props) {
         <span>Total</span>
         <span>{formatRupees(cart?.total ?? 0)}</span>
       </div>
-      <button className="btn btn--ink btn--wide" type="button" onClick={() => void startPayment()} disabled={busy}>
+      <button className="btn btn--ink btn--wide" type="button" onClick={() => void checkout.start()} disabled={busy}>
         {payLabel}
       </button>
       <p className="cart__fine">Your wallet balance is for display only. The payment window takes the payment.</p>
@@ -169,28 +117,7 @@ export function CartPanel({ onClose, onOpenItem }: Props) {
         </p>
       )}
 
-      {order &&
-        (phase === "paying" || phase === "verifying") &&
-        createPortal(
-          <PaymentWindow
-            order={order}
-            busy={phase === "verifying"}
-            onPay={() => {
-              if (order.mock_payment) {
-                void confirm({
-                  order,
-                  confirmation: { razorpay_order_id: order.order_id, ...order.mock_payment },
-                });
-              }
-            }}
-            onCancel={() => {
-              setOrder(null);
-              setPhase("cart");
-              setError("Payment cancelled. You weren't charged.");
-            }}
-          />,
-          document.body,
-        )}
+      {checkout.paymentWindow}
     </Sheet>
   );
 }

@@ -20,7 +20,7 @@ Endpoints::
     GET    /cart                   {items, total, count, removed}
     POST   /cart                   {item_id} -> 201 added / 200 already there
     DELETE /cart/<item_id>         remove an item from the cart
-    POST   /checkout/order         start checkout (amount fixed server-side)
+    POST   /checkout/order         start checkout; optional {item_ids} = "Buy now" (amount fixed server-side)
     POST   /checkout/verify        verify payment signature, fulfil the order
     GET    /orders                 order history, newest first
 """
@@ -324,9 +324,23 @@ def remove_from_cart(item_id: int) -> ResponseReturnValue:
 @bp.post("/checkout/order")
 @login_required
 def start_checkout() -> ResponseReturnValue:
-    """Start checkout for the cart; the amount is computed server-side."""
+    """Start checkout for the cart, or with ``{"item_ids": [...]}`` for just those cart items.
+
+    The amount is always computed server-side.
+    """
+    body = request.get_json(silent=True)
+    item_ids: list[int] | None = None
+    if isinstance(body, dict) and "item_ids" in body:
+        raw = body["item_ids"]
+        if (
+            not isinstance(raw, list)
+            or not 0 < len(raw) <= MAX_ITEMS
+            or not all(isinstance(i, int) and not isinstance(i, bool) for i in raw)
+        ):
+            return _error("item_ids must be a non-empty list of item ids.", 400)
+        item_ids = raw
     try:
-        intent = begin_checkout(current_user)
+        intent = begin_checkout(current_user, item_ids)
     except CheckoutError as exc:
         return _error(exc.message, exc.status)
     return jsonify(checkout_client_payload(intent, current_user))

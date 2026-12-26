@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import Any, cast
 
@@ -113,16 +114,23 @@ def checkout_client_payload(intent: PaymentIntent, user: User) -> dict[str, Any]
     return payload
 
 
-def start_checkout(user: User) -> PaymentIntent:
+def start_checkout(user: User, item_ids: Collection[int] | None = None) -> PaymentIntent:
     """Create a provider order for the user's available cart items.
 
-    Stale cart entries (items bought by someone else) are removed.
+    With ``item_ids`` ("Buy now"), only those cart entries are charged; the rest
+    of the cart is left alone. Stale cart entries (items bought by someone
+    else) are removed.
 
     Raises:
         CheckoutError: if the cart has nothing purchasable or the provider fails.
 
     """
-    entries = Cart.query.filter_by(user_id=user.id).all()
+    query = Cart.query.filter_by(user_id=user.id)
+    if item_ids is not None:
+        query = query.filter(Cart.item_id.in_(list(item_ids)))
+    entries = query.all()
+    if item_ids is not None and {e.item_id for e in entries} != set(item_ids):
+        raise CheckoutError("That item isn't in your cart.")
     if not entries:
         raise CheckoutError("Your cart is empty.")
 
@@ -132,7 +140,11 @@ def start_checkout(user: User) -> PaymentIntent:
             db.session.delete(entry)
     if not available:
         db.session.commit()
-        raise CheckoutError("None of the items in your cart are available any more.")
+        raise CheckoutError(
+            "None of the items in your cart are available any more."
+            if item_ids is None
+            else "Someone else has just collected that item."
+        )
 
     snapshot = [{"id": i.id, "name": i.name, "price": i.price} for i in sorted(available, key=lambda i: i.id)]
     amount_paise = sum(i["price"] for i in snapshot) * 100

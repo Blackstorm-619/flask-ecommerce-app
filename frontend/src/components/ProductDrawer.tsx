@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { ItemDetail } from "../api/types";
 import { formatRupees } from "../lib/format";
+import { useCheckout } from "../lib/useCheckout";
 import { useSession } from "../session";
 import { useShop } from "../shop";
 import { Print } from "./Print";
@@ -17,7 +18,9 @@ interface Props {
 
 export function ProductDrawer({ itemId, onClose, onSignIn, onOpenCart }: Props) {
   const { user } = useSession();
-  const { cart, collection, addToCart, relist } = useShop();
+  const { cart, collection, addToCart, relist, reloadCart, pendingPayment } = useShop();
+  // Buy now pays for this item only; the drawer closes once the payment is confirmed.
+  const checkout = useCheckout(onClose);
   const [detail, setDetail] = useState<ItemDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,7 +60,7 @@ export function ProductDrawer({ itemId, onClose, onSignIn, onOpenCart }: Props) 
   }
 
   return (
-    <Sheet title={detail?.name ?? "Item"} onClose={onClose} footer={detail && renderAction()}>
+    <Sheet title={detail?.name ?? "Item"} onClose={checkout.busy ? () => undefined : onClose} footer={detail && renderAction()}>
       {!detail && !error && <p className="notice notice--paper">Developing…</p>}
       {detail && (
         <div className="detail">
@@ -104,8 +107,21 @@ export function ProductDrawer({ itemId, onClose, onSignIn, onOpenCart }: Props) 
           )}
         </div>
       )}
+      {checkout.paymentWindow}
     </Sheet>
   );
+
+  /** Add the item to the cart if needed, then go straight to payment for it alone. */
+  async function buyNow(item: ItemDetail) {
+    // The add runs inside start(), so the button is locked from the first click.
+    const addIfNeeded = inCart
+      ? undefined
+      : async () => {
+          await api.addToCart(item.id);
+          await reloadCart();
+        };
+    await checkout.start([item.id], addIfNeeded);
+  }
 
   function renderAction() {
     if (!detail) return null;
@@ -129,22 +145,46 @@ export function ProductDrawer({ itemId, onClose, onSignIn, onOpenCart }: Props) 
         </button>
       );
     }
-    if (inCart) {
-      return (
-        <button className="btn btn--ink btn--wide" type="button" onClick={onOpenCart}>
-          In your cart. View cart
-        </button>
-      );
-    }
+    const locked = busy || checkout.busy;
+    const buyLabel =
+      checkout.phase === "starting"
+        ? "Opening payment…"
+        : checkout.phase === "verifying"
+          ? "Confirming…"
+          : `Buy now, ${formatRupees(detail.price)}`;
     return (
-      <button
-        className="btn btn--ink btn--wide"
-        type="button"
-        disabled={busy}
-        onClick={() => void run(() => addToCart(detail))}
-      >
-        {busy ? "Adding…" : `Add to cart, ${formatRupees(detail.price)}`}
-      </button>
+      <div className="buy">
+        {checkout.error && (
+          <p className="form-error buy__wide" role="alert">
+            {checkout.error}
+          </p>
+        )}
+        {pendingPayment && (
+          <p className="sheet__note buy__wide">Confirm your earlier payment before buying again.</p>
+        )}
+        {inCart ? (
+          <button className="btn btn--quiet" type="button" onClick={onOpenCart} disabled={locked}>
+            In your cart. View cart
+          </button>
+        ) : (
+          <button
+            className="btn btn--quiet"
+            type="button"
+            disabled={locked}
+            onClick={() => void run(() => addToCart(detail))}
+          >
+            {busy ? "Adding…" : "Add to cart"}
+          </button>
+        )}
+        <button
+          className="btn btn--ink"
+          type="button"
+          disabled={locked || pendingPayment !== null}
+          onClick={() => void buyNow(detail)}
+        >
+          {buyLabel}
+        </button>
+      </div>
     );
   }
 }

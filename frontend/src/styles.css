@@ -130,83 +130,189 @@ input {
 
 /* ── Top bar ──────────────────────────────────────── */
 
+/* Raised strip with a safelight hairline: the darkroom door. */
 .topbar {
+  position: relative;
+  z-index: 5;
+  background: linear-gradient(180deg, rgb(56 26 28 / 0.92), rgb(36 20 22 / 0.92));
+  border-bottom: 1px solid rgb(179 38 30 / 0.6);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.03) inset,
+    0 10px 28px -16px rgb(179 38 30 / 0.7);
+}
+
+.topbar__inner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px 24px;
-  padding: 20px var(--page-pad);
+  gap: 12px 28px;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 11px var(--page-pad);
 }
 
-.wordmark {
-  font: 400 28px/1 var(--serif);
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   color: var(--on-dark);
   text-decoration: none;
+}
+
+.brand__mark {
+  flex-shrink: 0;
+}
+
+.brand__name {
+  font: 500 24px/1 var(--serif);
+  letter-spacing: 0.01em;
+}
+
+.topbar__search {
+  position: relative;
+  flex: 1 1 260px;
+  max-width: 420px;
+  color: var(--on-dark-muted);
+}
+
+.topbar__search-icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.topbar__search input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px 0 38px;
+  border: 1px solid var(--tray-edge);
+  border-radius: 999px;
+  background: rgb(42 59 58 / 0.85);
+  color: var(--on-dark);
+}
+
+.topbar__search input::placeholder {
+  color: #a9b8b6;
 }
 
 .topbar__end {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
+  gap: 10px 14px;
+  margin-left: auto;
 }
 
-.wallet,
-.topbar__user {
+.wallet {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid rgb(201 161 91 / 0.45);
+  border-radius: 999px;
+  background: rgb(201 161 91 / 0.08);
+}
+
+.wallet__label {
   color: var(--on-dark-muted);
+  font-size: 13px;
+}
+
+.wallet__amount {
+  color: var(--paper);
   font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.account {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+
+.account__avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--tray-edge);
+  color: var(--paper);
+  font: 500 15px/1 var(--serif);
+}
+
+.account__name {
+  color: var(--on-dark);
+  font-size: 15px;
+}
+
+.account__signout {
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--on-dark-muted);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.account__signout:hover:not(:disabled) {
+  color: var(--paper);
+}
+
+.topbar__cart {
+  min-height: 40px;
+}
+
+@media (max-width: 760px) {
+  .topbar__search {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .wallet__label {
+    display: none;
+  }
 }
 
 /* ── Shop ─────────────────────────────────────────── */
 
 .shop {
-  padding: 24px var(--page-pad) 80px;
+  padding: 22px var(--page-pad) 64px;
   max-width: 1360px;
   margin: 0 auto;
 }
 
+/* Headline on the left, search on the right; they stack on narrow screens. */
+.shop__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 40px;
+}
+
 .shop__intro {
-  max-width: 52rem;
+  max-width: 40rem;
 }
 
 .shop__title {
   margin: 0;
-  font: 400 clamp(40px, 6vw, 72px) / 1.02 var(--serif);
+  font: 400 clamp(32px, 3.4vw, 48px) / 1.05 var(--serif);
   letter-spacing: -0.01em;
 }
 
 .shop__lede {
-  margin: 14px 0 0;
+  margin: 8px 0 0;
   color: var(--on-dark-muted);
-  font-size: 18px;
-}
-
-.search {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 36px 0 28px;
-  max-width: 420px;
-}
-
-.search label {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--on-dark-muted);
-}
-
-.search input {
-  min-height: 46px;
-  padding: 0 14px;
-  border: 1px solid var(--tray-edge);
-  border-radius: 4px;
-  background: var(--tray);
-  color: var(--on-dark);
-}
-
-.search input::placeholder {
-  color: #a9b8b6;
+  font-size: 16px;
 }
 
 .notice {
@@ -219,15 +325,15 @@ input {
 
 .trays {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 22px;
-  margin: 0;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 14px;
+  margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .tray {
-  padding: 16px;
+  padding: 9px;
   border-radius: var(--radius);
   background: var(--tray);
   box-shadow: inset 0 0 0 2px var(--tray-edge);
@@ -238,17 +344,27 @@ input {
 .print {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
-  padding: 12px 12px 14px;
+  padding: 9px 9px 10px;
   background: var(--paper);
   color: var(--ink);
 }
 
+/* The exposed area of the paper: a slightly deeper cream holding the drawing. */
 .print__image {
   position: relative;
-  aspect-ratio: 1 / 1;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 5 / 4;
   overflow: hidden;
+  background: radial-gradient(ellipse at 50% 45%, #f1e9de, #ddd1c3);
+  box-shadow: inset 0 0 0 1px rgb(35 26 27 / 0.12);
+}
+
+.illustration {
+  width: 78%;
+  height: 78%;
 }
 
 /* Film grain over the generated image. */
@@ -258,7 +374,7 @@ input {
   inset: 0;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.45 0 0 0 0 0.42 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   mix-blend-mode: multiply;
-  opacity: 0.5;
+  opacity: 0.22;
 }
 
 .print__caption {
@@ -269,17 +385,17 @@ input {
 }
 
 .print__name {
-  font: 400 20px/1.2 var(--serif);
+  font: 400 17px/1.2 var(--serif);
 }
 
 .print__price {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 500;
 }
 
 .edition {
   flex-shrink: 0;
-  font: italic 400 15px/1 var(--serif);
+  font: italic 400 14px/1 var(--serif);
   color: var(--pencil);
 }
 
@@ -289,7 +405,11 @@ input {
 }
 
 .print--small .print__name {
+  min-width: 0;
+  overflow: hidden;
   font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .print--small .edition {
@@ -467,26 +587,12 @@ input {
   background: rgb(35 26 27 / 0.08);
 }
 
-/* ── Shop bar ─────────────────────────────────────── */
-
-.shop__bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px 24px;
-  margin: 36px 0 28px;
-}
-
-.shop__bar .search {
-  margin: 0;
-  flex: 1 1 280px;
-}
+/* ── Count under the search box ───────────────────── */
 
 .shop__count {
   margin: 0;
+  font-size: 14px;
   color: var(--on-dark-muted);
-  font-size: 15px;
 }
 
 /* ── Trays: open and sold states ──────────────────── */
@@ -522,15 +628,45 @@ input {
   filter: grayscale(0.5) brightness(0.45);
 }
 
+/* Tray prints use the 5:4 (8×10) darkroom format and a one-line name, so
+   every tray is the same height and two rows fit on a laptop screen. */
+.print--tray {
+  gap: 6px;
+}
+
+.print__meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.print--tray .edition {
+  font-size: 13px;
+}
+
+.print--tray .print__name {
+  min-width: 0;
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tray .plaque {
+  top: 34%;
+  bottom: auto;
+}
+
 .plaque {
   position: absolute;
   left: 50%;
   bottom: 30%;
   transform: translateX(-50%);
-  padding: 6px 12px;
+  padding: 5px 10px;
   background: var(--brass);
   color: var(--ink);
-  font: 400 15px/1.2 var(--serif);
+  font: 400 13px/1.2 var(--serif);
   white-space: nowrap;
   box-shadow: 0 6px 14px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.35);
   pointer-events: none;
@@ -540,7 +676,7 @@ input {
 
 .line {
   position: relative;
-  margin: 40px 0 8px;
+  margin: 14px 0 0;
 }
 
 .line__head {
@@ -552,7 +688,7 @@ input {
 
 .line__title {
   margin: 0;
-  font: 400 26px/1.2 var(--serif);
+  font: 400 22px/1.2 var(--serif);
 }
 
 .line__hint {
@@ -561,27 +697,68 @@ input {
   font-size: 15px;
 }
 
+/* With prints hanging, the heading moves into a narrow column beside the wire. */
+.line--full {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) 1fr;
+  column-gap: 24px;
+  margin-bottom: 8px;
+}
+
+.line--full > * {
+  grid-column: 2;
+}
+
+.line--full .line__head {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: start;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 18px;
+}
+
+.line--full .line__wire {
+  margin-top: 0;
+}
+
+@media (max-width: 600px) {
+  .line--full {
+    display: block;
+  }
+
+  .line--full .line__head {
+    flex-direction: row;
+    padding-top: 0;
+  }
+
+  .line--full .line__wire {
+    margin-top: 10px;
+  }
+}
+
 .line__wire {
   height: 2px;
-  margin-top: 18px;
+  margin-top: 10px;
   background: var(--line);
 }
 
 .line__prints {
   display: flex;
-  gap: 20px;
+  gap: 16px;
   margin: -2px 0 0;
-  padding: 0 4px 12px;
+  padding: 0 4px 4px;
   overflow-x: auto;
   list-style: none;
 }
 
 .pegged {
   position: relative;
-  flex: 0 0 150px;
+  flex: 0 0 112px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   padding-top: 10px;
 }
 
@@ -593,7 +770,13 @@ input {
   transform: rotate(1.2deg);
 }
 
+/* Line prints: 5:4 like the trays, name only (every print here is 1/1). */
+.pegged .edition {
+  display: none;
+}
+
 .pegged .print {
+  min-width: 0;
   box-shadow: 0 10px 20px rgb(0 0 0 / 0.5);
 }
 
@@ -608,6 +791,12 @@ input {
   border-radius: 3px;
   background: #8a7a70;
   box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.25);
+}
+
+.pegged .btn--line {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
 }
 
 .btn--line {
@@ -683,7 +872,7 @@ input {
 
 .sheet__title {
   margin: 0;
-  font: 400 28px/1.15 var(--serif);
+  font: 400 26px/1.15 var(--serif);
 }
 
 .sheet__body {
@@ -728,8 +917,29 @@ input {
 
 /* ── Product detail ───────────────────────────────── */
 
+/* Compact top: a small print beside the price, so the essentials and the
+   footer action fit without scrolling; description and reviews follow. */
+.detail {
+  display: grid;
+  grid-template-columns: minmax(120px, 176px) 1fr;
+  grid-template-rows: auto 1fr;
+  column-gap: 18px;
+  align-items: start;
+}
+
+.detail > * {
+  grid-column: 1 / -1;
+}
+
 .detail__print {
   position: relative;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+
+.detail > .detail__price,
+.detail > .detail__unique {
+  grid-column: 2;
 }
 
 .detail__print--sold .print {
@@ -737,37 +947,39 @@ input {
 }
 
 .detail__print .plaque {
-  bottom: 22%;
+  bottom: 30%;
+  font-size: 11px;
+  padding: 4px 8px;
 }
 
 .print--large {
-  padding: 14px 14px 16px;
+  padding: 8px 8px 10px;
   box-shadow: 0 0 0 1px #d3c6bc;
 }
 
 .print--large .print__name {
-  font-size: 22px;
+  font-size: 16px;
 }
 
 .detail__price {
-  margin: 18px 0 6px;
+  margin: 2px 0 6px;
   font-size: 22px;
   font-weight: 600;
 }
 
 .detail__unique {
-  margin: 0 0 14px;
+  margin: 0;
   color: var(--pencil);
-  font: italic 400 17px/1.45 var(--serif);
+  font: italic 400 15px/1.4 var(--serif);
 }
 
 .detail__desc {
-  margin: 0;
+  margin: 16px 0 0;
 }
 
 .reviews {
-  margin-top: 26px;
-  padding-top: 18px;
+  margin-top: 18px;
+  padding-top: 14px;
   border-top: 1px dashed #b8aaa2;
 }
 
@@ -1051,4 +1263,15 @@ input {
 
 .pending .btn {
   flex-shrink: 0;
+}
+
+/* Drawer actions: Add to cart beside Buy now. */
+.buy {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.buy__wide {
+  grid-column: 1 / -1;
 }

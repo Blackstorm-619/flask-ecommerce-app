@@ -138,8 +138,9 @@
 
    async function verifyAndFinish(payment) {
       await postJson("{{ url_for('main.verify_payment') }}", payment);
-      // The server flashes the outcome; the profile page shows it with the order.
-      window.location.href = "{{ url_for('main.profile_page') }}";
+      // Back to the shop: the server flashes the outcome there, and bought
+      // items show under "Owned items" (order history stays in the profile).
+      window.location.href = "{{ url_for('main.market_page') }}";
    }
 
    if (rzpBtn) {

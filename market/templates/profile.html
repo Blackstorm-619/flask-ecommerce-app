@@ -4,6 +4,8 @@
 
 <style>
    .profile-wrapper { max-width: 1100px; margin: 2.5rem auto; padding: 0 1.5rem; }
+   .back-to-shop { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 1.4rem; padding: 9px 18px; border-radius: 9px; background: var(--accent); color: #0d0d0d; font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.92rem; text-decoration: none; transition: background 0.15s; }
+   .back-to-shop:hover { background: var(--accent-hover); color: #0d0d0d; text-decoration: none; }
    .profile-title { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1.8rem; margin-bottom: 0.3rem; }
    .profile-sub { color: var(--text-muted); font-size: 0.88rem; margin-bottom: 2rem; }
    .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
@@ -31,6 +33,7 @@
 </style>
 
 <div class="profile-wrapper">
+   <a href="{{ url_for('main.market_page') }}" class="back-to-shop"><i class="fas fa-arrow-left"></i> Back to shop</a>
    <h1 class="profile-title"><i class="fas fa-user-circle mr-2" style="color:var(--accent)"></i>{{ current_user.username }}</h1>
    <p class="profile-sub">{{ current_user.email_address }}</p>
 

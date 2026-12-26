@@ -1,4 +1,4 @@
-import { useId, useMemo } from "react";
+import { useMemo } from "react";
 
 import { morphName, useShop } from "../shop";
 import { DryingLine } from "./DryingLine";
@@ -9,32 +9,17 @@ interface Props {
 }
 
 export function Storefront({ onOpenItem }: Props) {
-  const { query, setQuery, items, itemsError, morphIds } = useShop();
-  const searchId = useId();
+  const { query, items, itemsError, morphIds } = useShop();
   const forSale = items?.filter((item) => item.available).length ?? 0;
   // Keep each tray in place when it sells or comes back: sort by name only.
   const floor = useMemo(() => (items ? [...items].sort((a, b) => a.name.localeCompare(b.name)) : null), [items]);
 
   return (
     <main className="shop">
-      <div className="shop__intro">
-        <h1 className="shop__title">Desk gear, one of each</h1>
-        <p className="shop__lede">Every item here exists once. Buy it and it's yours until you relist it.</p>
-      </div>
-
-      <DryingLine />
-
-      <div className="shop__bar">
-        <div className="search">
-          <label htmlFor={searchId}>Search the shop</label>
-          <input
-            id={searchId}
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Lamp, keyboard, notebook…"
-            maxLength={50}
-          />
+      <div className="shop__top">
+        <div className="shop__intro">
+          <h1 className="shop__title">Desk gear, one of each</h1>
+          <p className="shop__lede">Every item here exists once. Buy it and it's yours until you relist it.</p>
         </div>
         {items !== null && items.length > 0 && (
           <p className="shop__count">
@@ -42,6 +27,8 @@ export function Storefront({ onOpenItem }: Props) {
           </p>
         )}
       </div>
+
+      <DryingLine />
 
       {itemsError && (
         <p className="notice notice--error" role="alert">
