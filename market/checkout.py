@@ -23,9 +23,10 @@ from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass, field
+from typing import Any, cast
 
 from flask import current_app
-from sqlalchemy import update
+from sqlalchemy import CursorResult, Update, update
 
 from market.extensions import db
 from market.models import Cart, Item, Order, PaymentIntent, User
@@ -41,8 +42,16 @@ class CheckoutError(Exception):
         self.status = status
 
 
+def _execute_update(statement: Update) -> int:
+    """Execute an UPDATE in the current session and return the matched row count."""
+    result = cast(CursorResult[Any], db.session.execute(statement))
+    return result.rowcount
+
+
 @dataclass
 class CheckoutResult:
+    """Outcome of :func:`complete_checkout` (item names and created order ids)."""
+
     purchased: list[str] = field(default_factory=list)
     unavailable: list[str] = field(default_factory=list)
     order_ids: list[int] = field(default_factory=list)
@@ -56,6 +65,7 @@ def start_checkout(user: User) -> PaymentIntent:
 
     Raises:
         CheckoutError: if the cart has nothing purchasable or the provider fails.
+
     """
     entries = Cart.query.filter_by(user_id=user.id).all()
     if not entries:
@@ -92,7 +102,10 @@ def start_checkout(user: User) -> PaymentIntent:
     db.session.commit()
     current_app.logger.info(
         "Checkout started: intent=%s user=%s amount_paise=%s items=%s",
-        intent.id, user.id, amount_paise, [i["id"] for i in snapshot],
+        intent.id,
+        user.id,
+        amount_paise,
+        [i["id"] for i in snapshot],
     )
     return intent
 
@@ -113,6 +126,7 @@ def complete_checkout(user: User, order_id: str, payment_id: str, signature: str
     Raises:
         CheckoutError: 404 unknown order, 400 bad signature, 409 if the order was
             already paid with a different payment.
+
     """
     intent = PaymentIntent.query.filter_by(provider_order_id=order_id, user_id=user.id).first()
     if intent is None:
@@ -129,15 +143,15 @@ def complete_checkout(user: User, order_id: str, payment_id: str, signature: str
 
     try:
         # Atomic created -> paid transition: exactly one request wins.
-        claimed = db.session.execute(
+        claimed = _execute_update(
             update(PaymentIntent)
             .where(PaymentIntent.id == intent.id, PaymentIntent.status == PaymentIntent.STATUS_CREATED)
             .values(
                 status=PaymentIntent.STATUS_PAID,
                 provider_payment_id=payment_id,
-                paid_at=dt.datetime.now(dt.timezone.utc),
+                paid_at=dt.datetime.now(dt.UTC),
             )
-        ).rowcount
+        )
         if claimed != 1:
             db.session.rollback()
             db.session.refresh(intent)
@@ -149,11 +163,9 @@ def complete_checkout(user: User, order_id: str, payment_id: str, signature: str
         new_orders: list[Order] = []
         snapshot_ids = [i["id"] for i in intent.items_snapshot]
         for snap in intent.items_snapshot:
-            transferred = db.session.execute(
-                update(Item)
-                .where(Item.id == snap["id"], Item.owner.is_(None))
-                .values(owner=user.id)
-            ).rowcount
+            transferred = _execute_update(
+                update(Item).where(Item.id == snap["id"], Item.owner.is_(None)).values(owner=user.id)
+            )
             if transferred == 1:
                 order = Order(
                     user_id=user.id,
@@ -168,9 +180,7 @@ def complete_checkout(user: User, order_id: str, payment_id: str, signature: str
             else:
                 result.unavailable.append(snap["name"])
 
-        Cart.query.filter(Cart.user_id == user.id, Cart.item_id.in_(snapshot_ids)).delete(
-            synchronize_session=False
-        )
+        Cart.query.filter(Cart.user_id == user.id, Cart.item_id.in_(snapshot_ids)).delete(synchronize_session=False)
         db.session.flush()
         result.order_ids = [o.id for o in new_orders]
         db.session.commit()
@@ -187,6 +197,8 @@ def complete_checkout(user: User, order_id: str, payment_id: str, signature: str
     if result.unavailable:
         current_app.logger.warning(
             "REFUND NEEDED: intent=%s payment=%s paid for unavailable items %s",
-            intent.id, payment_id, result.unavailable,
+            intent.id,
+            payment_id,
+            result.unavailable,
         )
     return result

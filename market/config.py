@@ -49,6 +49,7 @@ class BaseConfig:
         Raises:
             ConfigError: if a required variable is missing or a value is not
                 allowed in this environment.
+
         """
         p = cls.ENV_PREFIX
         secret_key = _env(f"{p}SECRET_KEY", cls.DEFAULT_SECRET_KEY)
@@ -64,13 +65,9 @@ class BaseConfig:
             missing.append(f"{p}DATABASE_URI")
 
         if payment_mode not in PAYMENT_MODES:
-            raise ConfigError(
-                f"PAYMENT_MODE must be one of {PAYMENT_MODES}, got {payment_mode!r}."
-            )
+            raise ConfigError(f"PAYMENT_MODE must be one of {PAYMENT_MODES}, got {payment_mode!r}.")
         if payment_mode not in cls.ALLOWED_PAYMENT_MODES:
-            raise ConfigError(
-                f"PAYMENT_MODE={payment_mode!r} is not allowed when APP_ENV={cls.ENV_NAME!r}."
-            )
+            raise ConfigError(f"PAYMENT_MODE={payment_mode!r} is not allowed when APP_ENV={cls.ENV_NAME!r}.")
         if payment_mode == "razorpay":
             if razorpay_key_id is None:
                 missing.append(f"{p}RAZORPAY_KEY_ID")
@@ -122,10 +119,11 @@ class TestingConfig(BaseConfig):
     ALLOWED_PAYMENT_MODES = PAYMENT_MODES
     DEFAULT_PAYMENT_MODE = "mock"
     DEFAULT_DATABASE_URI = "sqlite://"
-    DEFAULT_SECRET_KEY = "testing-only-secret-key"
+    DEFAULT_SECRET_KEY = "testing-only-secret-key"  # noqa: S105 - test config only, never production
 
     @classmethod
     def from_env(cls) -> dict[str, Any]:
+        """Return the base config with CSRF disabled for test clients."""
         config = super().from_env()
         config["WTF_CSRF_ENABLED"] = False
         return config
@@ -139,11 +137,10 @@ class ProductionConfig(BaseConfig):
 
     @classmethod
     def from_env(cls) -> dict[str, Any]:
+        """Return the base config after a strong-secret check, with secure cookies."""
         config = super().from_env()
         if config["SECRET_KEY"] in _PLACEHOLDER_SECRETS or len(config["SECRET_KEY"]) < 32:
-            raise ConfigError(
-                "SECRET_KEY must be a random value of at least 32 characters in production."
-            )
+            raise ConfigError("SECRET_KEY must be a random value of at least 32 characters in production.")
         config["SESSION_COOKIE_SECURE"] = True
         config["REMEMBER_COOKIE_SECURE"] = True
         return config
@@ -162,7 +159,5 @@ def load_config(env_name: str | None = None) -> dict[str, Any]:
     try:
         config_cls = CONFIGS[name]
     except KeyError:
-        raise ConfigError(
-            f"APP_ENV must be one of {sorted(CONFIGS)}, got {name!r}."
-        ) from None
+        raise ConfigError(f"APP_ENV must be one of {sorted(CONFIGS)}, got {name!r}.") from None
     return config_cls.from_env()

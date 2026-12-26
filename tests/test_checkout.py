@@ -48,6 +48,7 @@ def count(app: Flask, model: type, **filters: Any) -> int:
 
 # ── happy path ───────────────────────────────────────
 
+
 def test_checkout_transfers_items_and_creates_orders(app: Flask, alice: FlaskClient) -> None:
     add(alice, 1, 2)
     order = create_order(alice)
@@ -79,6 +80,7 @@ def test_wallet_is_not_debited(app: Flask, alice: FlaskClient) -> None:
 
 
 # ── tampering ────────────────────────────────────────
+
 
 def test_items_added_after_order_creation_are_not_granted(app: Flask, alice: FlaskClient) -> None:
     """Pay for a cheap cart, then add an expensive item before verifying."""
@@ -151,6 +153,7 @@ def test_cannot_verify_another_users_order(app: Flask, alice: FlaskClient, bob: 
 
 # ── idempotency & races ──────────────────────────────
 
+
 def test_replayed_payment_is_idempotent(app: Flask, alice: FlaskClient) -> None:
     add(alice, 1)
     payload = payment_payload(create_order(alice))
@@ -170,18 +173,19 @@ def test_second_payment_for_paid_order_conflicts(app: Flask, alice: FlaskClient)
 
     gateway = MockGateway(app.config["SECRET_KEY"])
     payment_id, signature = gateway.simulate_payment(order["order_id"])
-    resp = alice.post(VERIFY, json={
-        "razorpay_order_id": order["order_id"],
-        "razorpay_payment_id": payment_id,
-        "razorpay_signature": signature,
-    })
+    resp = alice.post(
+        VERIFY,
+        json={
+            "razorpay_order_id": order["order_id"],
+            "razorpay_payment_id": payment_id,
+            "razorpay_signature": signature,
+        },
+    )
     assert resp.status_code == 409
     assert count(app, Order) == 1
 
 
-def test_item_sold_elsewhere_before_verify_is_reported(
-    app: Flask, alice: FlaskClient, bob: FlaskClient
-) -> None:
+def test_item_sold_elsewhere_before_verify_is_reported(app: Flask, alice: FlaskClient, bob: FlaskClient) -> None:
     add(alice, 1, 2)
     alice_order = create_order(alice)
     add(bob, 2)
@@ -197,6 +201,7 @@ def test_item_sold_elsewhere_before_verify_is_reported(
 
 
 # ── create-order edge cases ──────────────────────────
+
 
 def test_empty_cart_rejected(app: Flask, alice: FlaskClient) -> None:
     resp = alice.post(CREATE, headers={"Accept": "application/json"})
@@ -222,6 +227,7 @@ def test_csrf_enforced_on_checkout_endpoints() -> None:
 
 
 # ── gateway unit tests ───────────────────────────────
+
 
 def test_razorpay_signature_verification_matches_razorpay_scheme() -> None:
     gateway = RazorpayGateway("rzp_test_key", "topsecret")

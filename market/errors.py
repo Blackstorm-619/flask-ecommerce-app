@@ -11,7 +11,7 @@ from flask import Flask, flash, jsonify, redirect, render_template, request
 from flask.typing import ResponseReturnValue
 from flask_login.utils import login_url
 from flask_wtf.csrf import CSRFError
-from werkzeug.exceptions import HTTPException, InternalServerError
+from werkzeug.exceptions import HTTPException
 
 from market.extensions import db, login_manager
 
@@ -30,13 +30,15 @@ def _render(status: int, title: str, message: str) -> ResponseReturnValue:
 def register_error_handlers(app: Flask) -> None:
     """Attach error handlers to ``app``."""
 
-    @login_manager.unauthorized_handler
     def handle_unauthorized() -> ResponseReturnValue:
         # fetch() callers need a 401 they can act on, not a redirect to HTML.
         if _wants_json():
             return jsonify({"error": "Authentication required."}), 401
         flash(login_manager.login_message, login_manager.login_message_category)
         return redirect(login_url(login_manager.login_view, next_url=request.url))
+
+    # Registered with a call (not a decorator) because Flask-Login is untyped.
+    login_manager.unauthorized_handler(handle_unauthorized)
 
     @app.errorhandler(CSRFError)
     def handle_csrf_error(exc: CSRFError) -> ResponseReturnValue:
@@ -55,4 +57,4 @@ def register_error_handlers(app: Flask) -> None:
         app.logger.exception("Unhandled error on %s %s", request.method, request.path)
         if app.debug or app.testing:
             raise exc
-        return _render(500, InternalServerError.name, "Something went wrong on our side. Please try again.")
+        return _render(500, "Internal Server Error", "Something went wrong on our side. Please try again.")
