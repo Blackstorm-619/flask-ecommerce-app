@@ -4,15 +4,19 @@ Usage::
 
     flask db upgrade   # create / migrate the schema
     flask seed         # insert demo catalogue (idempotent)
+    flask seed --demo  # also create the "demo" account (not in production)
 """
 
 from __future__ import annotations
 
 import click
-from flask import Flask
+from flask import Flask, current_app
 
 from market.extensions import db
-from market.models import Item
+from market.models import Item, User
+
+DEMO_USERNAME = "demo"
+DEMO_PASSWORD = "darkroom-demo"  # noqa: S105 - public demo credential, refused in production
 
 # (name, price in INR, 12-digit barcode, description)
 SEED_ITEMS: tuple[tuple[str, int, str, str], ...] = (
@@ -144,11 +148,27 @@ def seed_items() -> tuple[int, int]:
     return added, len(SEED_ITEMS) - added
 
 
+def seed_demo_user() -> bool:
+    """Create the public demo account if missing; return True if created."""
+    if User.query.filter_by(username=DEMO_USERNAME).first() is not None:
+        return False
+    db.session.add(User(username=DEMO_USERNAME, email_address="demo@example.com", password=DEMO_PASSWORD))
+    db.session.commit()
+    return True
+
+
 def register_cli(app: Flask) -> None:
     """Attach custom CLI commands to ``app``."""
 
     @app.cli.command("seed")
-    def seed_command() -> None:
+    @click.option("--demo", is_flag=True, help="Also create the demo account used by the frontend demo button.")
+    def seed_command(demo: bool) -> None:
         """Populate the database with the demo product catalogue."""
         added, skipped = seed_items()
         click.echo(f"Seed complete: {added} items added, {skipped} already existed.")
+        if demo:
+            if current_app.config["ENV_NAME"] == "production":
+                raise click.ClickException("The demo account is not allowed in production.")
+            created = seed_demo_user()
+            state = "created" if created else "already exists"
+            click.echo(f"Demo account {state}: {DEMO_USERNAME} / {DEMO_PASSWORD}")

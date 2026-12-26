@@ -39,3 +39,6 @@ tempCodeRunnerFile.py
 # OS junk
 .DS_Store
 Thumbs.db
+
+# Browser-check screenshots
+.playwright-mcp/

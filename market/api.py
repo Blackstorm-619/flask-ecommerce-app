@@ -15,6 +15,8 @@ Endpoints::
     GET    /auth/me                {user | null}
     GET    /items?q=               available items (+ avg rating)
     GET    /items/<id>             item detail with reviews and images
+    POST   /items/<id>/relist      put an item you own back on sale
+    GET    /collection             items you own
     GET    /cart                   {items, total, count, removed}
     POST   /cart                   {item_id} -> 201 added / 200 already there
     DELETE /cart/<item_id>         remove an item from the cart
@@ -31,7 +33,7 @@ from flask import Blueprint, current_app, jsonify, request
 from flask.typing import ResponseReturnValue
 from flask_login import current_user, login_user, logout_user
 from flask_wtf.csrf import generate_csrf
-from sqlalchemy import func, text
+from sqlalchemy import func, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import selectinload
 from werkzeug.datastructures import MultiDict
@@ -240,6 +242,36 @@ def get_item(item_id: int) -> ResponseReturnValue:
         body["owned_by_me"] = item.owner == current_user.id
         body["in_cart"] = Cart.query.filter_by(user_id=current_user.id, item_id=item.id).first() is not None
     return jsonify(body)
+
+
+@bp.post("/items/<int:item_id>/relist")
+@login_required
+def relist_item(item_id: int) -> ResponseReturnValue:
+    """Put an item the caller owns back on sale.
+
+    A single conditional UPDATE, so a double submit or a race cannot relist an
+    item the caller no longer owns. The wallet is display-only: no credit.
+    """
+    item = db.get_or_404(Item, item_id)
+    result = db.session.execute(
+        update(Item).where(Item.id == item.id, Item.owner == current_user.id).values(owner=None)
+    )
+    if getattr(result, "rowcount", 0) != 1:
+        db.session.rollback()
+        return _error("You can only relist items you own.", 403)
+    db.session.commit()
+    current_app.logger.info("Item %s relisted by user %s", item.id, current_user.id)
+    db.session.refresh(item)
+    return jsonify({"item": _item_json(item, _ratings([item.id]))})
+
+
+@bp.get("/collection")
+@login_required
+def collection() -> ResponseReturnValue:
+    """Return the items the caller owns."""
+    items = Item.query.options(selectinload(Item.images)).filter_by(owner=current_user.id).order_by(Item.name).all()
+    ratings = _ratings([i.id for i in items])
+    return jsonify({"items": [_item_json(i, ratings) for i in items], "count": len(items)})
 
 
 # ── cart ─────────────────────────────────────────────

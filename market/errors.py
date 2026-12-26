@@ -24,9 +24,10 @@ def _wants_json() -> bool:
     return request.is_json or best == "application/json"
 
 
-def _render(status: int, title: str, message: str) -> ResponseReturnValue:
+def _render(status: int, title: str, message: str, code: str | None = None) -> ResponseReturnValue:
     if _wants_json():
-        return jsonify({"error": message}), status
+        body = {"error": message} if code is None else {"error": message, "code": code}
+        return jsonify(body), status
     return render_template("error.html", status=status, title=title, message=message), status
 
 
@@ -46,7 +47,9 @@ def register_error_handlers(app: Flask) -> None:
     @app.errorhandler(CSRFError)
     def handle_csrf_error(exc: CSRFError) -> ResponseReturnValue:
         app.logger.warning("CSRF validation failed on %s: %s", request.path, exc.description)
-        return _render(400, "Session expired", "Your session expired or the form was invalid. Please try again.")
+        return _render(
+            400, "Session expired", "Your session expired or the form was invalid. Please try again.", code="csrf"
+        )
 
     @app.errorhandler(HTTPException)
     def handle_http_error(exc: HTTPException) -> ResponseReturnValue:

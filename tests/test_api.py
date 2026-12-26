@@ -285,3 +285,38 @@ def test_verify_rejects_bad_signature(alice_api: FlaskClient, app: Flask) -> Non
     }
     assert alice_api.post(f"{API}/checkout/verify", json=confirmation).status_code == 400
     assert alice_api.get(f"{API}/orders").get_json()["orders"] == []
+
+
+# ── collection & relist ──────────────────────────────
+
+
+def buy(client: FlaskClient, item_id: int) -> None:
+    client.post(f"{API}/cart", json={"item_id": item_id})
+    order = client.post(f"{API}/checkout/order").get_json()
+    confirmation = {"razorpay_order_id": order["order_id"], **order["mock_payment"]}
+    assert client.post(f"{API}/checkout/verify", json=confirmation).status_code == 200
+
+
+def test_collection_and_relist(alice_api: FlaskClient, app: Flask) -> None:
+    item_id = first_item_id(app)
+    assert alice_api.get(f"{API}/collection").get_json()["count"] == 0
+    buy(alice_api, item_id)
+    assert [i["id"] for i in alice_api.get(f"{API}/collection").get_json()["items"]] == [item_id]
+
+    resp = alice_api.post(f"{API}/items/{item_id}/relist")
+    assert resp.status_code == 200
+    assert resp.get_json()["item"]["available"] is True
+    assert alice_api.get(f"{API}/collection").get_json()["count"] == 0
+    assert any(i["id"] == item_id for i in alice_api.get(f"{API}/items").get_json()["items"])
+    # A second relist is refused: the item is no longer hers.
+    assert alice_api.post(f"{API}/items/{item_id}/relist").status_code == 403
+
+
+def test_relist_requires_ownership(alice_api: FlaskClient, app: Flask) -> None:
+    item_id = first_item_id(app)
+    other = app.test_client()
+    api_login(other, "bob")
+    buy(other, item_id)
+    assert alice_api.post(f"{API}/items/{item_id}/relist").status_code == 403
+    assert alice_api.post(f"{API}/items/99999/relist").status_code == 404
+    assert app.test_client().post(f"{API}/items/{item_id}/relist").status_code == 401
