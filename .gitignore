@@ -1,25 +1,40 @@
 # Python
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
 # Virtual env
 venv/
+.venv/
+
+# Secrets — keep the template only
 .env
+.env.*
+!.env.example
 
-#templates
-templates/
-home4.html
-market4.html
-
-# Flask
+# Flask / local databases
 instance/
 *.db
+*.sqlite3
 
-# VS Code
+# Frontend
+node_modules/
+frontend/dist/
+
+# Binaries / local tools (e.g. ngrok)
+*.exe
+
+# Editor / scratch
 .vscode/
+.idea/
 tempCodeRunnerFile.py
+
+# Claude Code personal settings
+.claude/settings.local.json
 
 # OS junk
 .DS_Store

@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "agent",
+            "model": "claude-sonnet-5-6",
+            "timeout": 180,
+            "statusMessage": "Independent code review of changed file...",
+            "prompt": "You are an independent senior code reviewer. You did NOT write this change and must not assume it is correct. Hook input JSON: $ARGUMENTS\n\nSteps:\n1. Get the changed file path from tool_input.file_path (or tool_response.filePath). If the file is not source code (e.g. .md, .txt, .json lockfiles, images, binaries, .gitignore) or lives under .claude/, respond ok immediately.\n2. Read the whole file, and run `git diff -- <file>` to see what changed. Read related files (imports, callers, templates, models) only as needed to judge correctness.\n3. Review the CHANGED code against best practices:\n   - Correctness: logic errors, unhandled edge cases, None/empty handling, off-by-one, wrong return values, broken callers.\n   - Security (this is a Flask e-commerce app with payments): SQL/command injection, XSS (unsafe |safe, Markup), CSRF on forms, missing auth/login_required, IDOR, secrets/API keys hard-coded, payment signature verification, trusting client-side prices/amounts.\n   - Error handling: bare except, swallowed exceptions, missing db.session.rollback, leaking stack traces to users.\n   - Data integrity: transactions, race conditions on stock/balance, missing validation.\n   - Readability & maintainability: clear naming, single responsibility, duplication (DRY), dead code, magic numbers, PEP 8 for Python.\n   - Performance: N+1 queries, needless loops/queries.\n4. Only report real, specific problems with file:line and a concrete fix. Do not report style nitpicks unless they hurt readability, and do not report issues that predate this change unless they are security-critical.\n\nVerdict: if there are no significant issues, return ok. If there are significant issues (bugs, security problems, clear best-practice violations), return not ok with a concise numbered list of findings (severity, file:line, problem, suggested fix) as the reason so the main agent can fix them."
+          }
+        ]
+      }
+    ]
+  }
+}
