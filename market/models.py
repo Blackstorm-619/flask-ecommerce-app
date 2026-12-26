@@ -129,6 +129,34 @@ class Order(db.Model):
     total_price = db.Column(db.Integer(), nullable=False, default=0)
     status = db.Column(db.String(length=20), nullable=False, default="Pending")
     date_ordered = db.Column(db.DateTime(timezone=True), default=_utcnow)
+    payment_intent_id = db.Column(db.Integer(), db.ForeignKey("payment_intent.id"), index=True)
+
+
+class PaymentIntent(db.Model):
+    """A checkout attempt, created before the customer pays.
+
+    The amount and the exact items being paid for are fixed here, server-side,
+    when the provider order is created. Verification only ever fulfils this
+    snapshot, so changing the cart after paying cannot change what is bought.
+    """
+
+    STATUS_CREATED = "created"
+    STATUS_PAID = "paid"
+
+    id = db.Column(db.Integer(), primary_key=True)
+    user_id = db.Column(db.Integer(), db.ForeignKey("user.id"), nullable=False, index=True)
+    provider = db.Column(db.String(length=20), nullable=False)
+    provider_order_id = db.Column(db.String(length=64), nullable=False, unique=True)
+    provider_payment_id = db.Column(db.String(length=64), unique=True)
+    amount_paise = db.Column(db.Integer(), nullable=False)
+    currency = db.Column(db.String(length=3), nullable=False, default="INR")
+    # [{"id": int, "name": str, "price": int}, ...] — prices in INR at checkout time
+    items_snapshot = db.Column(db.JSON(), nullable=False)
+    status = db.Column(db.String(length=20), nullable=False, default=STATUS_CREATED)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=_utcnow)
+    paid_at = db.Column(db.DateTime(timezone=True))
+
+    orders = db.relationship("Order", backref="payment_intent", lazy=True)
 
 
 class Cart(db.Model):

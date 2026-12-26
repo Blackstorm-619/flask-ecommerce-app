@@ -39,6 +39,8 @@ class BaseConfig:
     DEFAULT_PAYMENT_MODE: ClassVar[str] = "razorpay"
     DEFAULT_DATABASE_URI: ClassVar[str | None] = None
     DEFAULT_SECRET_KEY: ClassVar[str | None] = None
+    # Prefix for the env var names this config reads ("" -> SECRET_KEY, ...).
+    ENV_PREFIX: ClassVar[str] = ""
 
     @classmethod
     def from_env(cls) -> dict[str, Any]:
@@ -48,17 +50,18 @@ class BaseConfig:
             ConfigError: if a required variable is missing or a value is not
                 allowed in this environment.
         """
-        secret_key = _env("SECRET_KEY", cls.DEFAULT_SECRET_KEY)
-        database_uri = _env("DATABASE_URI", cls.DEFAULT_DATABASE_URI)
-        payment_mode = (_env("PAYMENT_MODE", cls.DEFAULT_PAYMENT_MODE) or "").lower()
-        razorpay_key_id = _env("RAZORPAY_KEY_ID")
-        razorpay_key_secret = _env("RAZORPAY_KEY_SECRET")
+        p = cls.ENV_PREFIX
+        secret_key = _env(f"{p}SECRET_KEY", cls.DEFAULT_SECRET_KEY)
+        database_uri = _env(f"{p}DATABASE_URI", cls.DEFAULT_DATABASE_URI)
+        payment_mode = (_env(f"{p}PAYMENT_MODE", cls.DEFAULT_PAYMENT_MODE) or "").lower()
+        razorpay_key_id = _env(f"{p}RAZORPAY_KEY_ID")
+        razorpay_key_secret = _env(f"{p}RAZORPAY_KEY_SECRET")
 
         missing: list[str] = []
         if secret_key is None:
-            missing.append("SECRET_KEY")
+            missing.append(f"{p}SECRET_KEY")
         if database_uri is None:
-            missing.append("DATABASE_URI")
+            missing.append(f"{p}DATABASE_URI")
 
         if payment_mode not in PAYMENT_MODES:
             raise ConfigError(
@@ -70,9 +73,9 @@ class BaseConfig:
             )
         if payment_mode == "razorpay":
             if razorpay_key_id is None:
-                missing.append("RAZORPAY_KEY_ID")
+                missing.append(f"{p}RAZORPAY_KEY_ID")
             if razorpay_key_secret is None:
-                missing.append("RAZORPAY_KEY_SECRET")
+                missing.append(f"{p}RAZORPAY_KEY_SECRET")
 
         if missing:
             raise ConfigError(
@@ -107,9 +110,14 @@ class DevelopmentConfig(BaseConfig):
 
 
 class TestingConfig(BaseConfig):
-    """Automated tests: in-memory DB, mock payments, CSRF off."""
+    """Automated tests: in-memory DB, mock payments, CSRF off.
+
+    Reads only ``TEST_``-prefixed variables (``TEST_DATABASE_URI`` etc.) so a
+    developer's ``.env`` can never point the test suite at a real database.
+    """
 
     ENV_NAME = "testing"
+    ENV_PREFIX = "TEST_"
     TESTING = True
     ALLOWED_PAYMENT_MODES = PAYMENT_MODES
     DEFAULT_PAYMENT_MODE = "mock"

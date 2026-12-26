@@ -111,59 +111,73 @@
    {% endif %}
 </div>
 
+{% if config.PAYMENT_MODE == 'razorpay' %}
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+{% endif %}
 <script>
    const rzpBtn = document.getElementById('rzp-btn');
+   const CSRF = '{{ csrf_token() }}';
+   const JSON_HEADERS = { 'Accept': 'application/json', 'X-CSRFToken': CSRF };
+
+   function resetButton() {
+      rzpBtn.disabled = false;
+      rzpBtn.innerHTML = '<i class="fas fa-lock mr-2"></i>Checkout Now';
+   }
+
+   async function postJson(url, body) {
+      const res = await fetch(url, {
+         method: 'POST',
+         headers: body ? { ...JSON_HEADERS, 'Content-Type': 'application/json' } : JSON_HEADERS,
+         body: body ? JSON.stringify(body) : undefined,
+      });
+      let data = {};
+      try { data = await res.json(); } catch (_) { /* non-JSON error page */ }
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      return data;
+   }
+
+   async function verifyAndFinish(payment) {
+      await postJson("{{ url_for('main.verify_payment') }}", payment);
+      // The server flashes the outcome; the profile page shows it with the order.
+      window.location.href = "{{ url_for('main.profile_page') }}";
+   }
+
    if (rzpBtn) {
       rzpBtn.addEventListener('click', async () => {
          rzpBtn.disabled = true;
          rzpBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Processing...';
          try {
-            const res = await fetch("{{ url_for('main.create_razorpay_order') }}", {
-               method: 'POST',
-               headers: { 'X-CSRFToken': '{{ csrf_token() }}' }
-            });
-            const order = await res.json();
-            if (order.error) {
-               alert(order.error);
-               rzpBtn.disabled = false;
-               rzpBtn.innerHTML = '<i class="fas fa-lock mr-2"></i>Checkout Now';
+            const order = await postJson("{{ url_for('main.create_razorpay_order') }}");
+
+            if (order.mode === 'mock') {
+               // Development/test only: no real payment window.
+               await verifyAndFinish({ razorpay_order_id: order.order_id, ...order.mock_payment });
                return;
             }
+
             const rzp = new Razorpay({
                key: order.key,
                amount: order.amount,
-               currency: 'INR',
+               currency: order.currency,
                name: 'AP Market',
                description: 'Cart Checkout',
                order_id: order.order_id,
                prefill: { name: order.name, email: order.email },
                theme: { color: '#f0a500' },
-               handler: async function(response) {
-                  const verify = await fetch("{{ url_for('main.verify_payment') }}", {
-                     method: 'POST',
-                     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}' },
-                     body: JSON.stringify(response)
-                  });
-                  const result = await verify.json();
-                  if (result.success) {
-                     window.location.href = "{{ url_for('main.profile_page') }}";
-                  } else {
-                     alert('Payment verification failed. Please contact support.');
+               handler: async (response) => {
+                  try {
+                     await verifyAndFinish(response);
+                  } catch (err) {
+                     alert(`Payment verification failed: ${err.message} Please contact support.`);
+                     resetButton();
                   }
                },
-               modal: {
-                  ondismiss: function() {
-                     rzpBtn.disabled = false;
-                     rzpBtn.innerHTML = '<i class="fas fa-lock mr-2"></i>Checkout Now';
-                  }
-               }
+               modal: { ondismiss: resetButton },
             });
             rzp.open();
-         } catch(e) {
-            alert('Something went wrong. Please try again.');
-            rzpBtn.disabled = false;
-            rzpBtn.innerHTML = '<i class="fas fa-lock mr-2"></i>Checkout Now';
+         } catch (err) {
+            alert(err.message || 'Something went wrong. Please try again.');
+            resetButton();
          }
       });
    }

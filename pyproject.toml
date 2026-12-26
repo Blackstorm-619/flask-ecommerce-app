@@ -1,0 +1,9 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = [
+    "error",
+    # Third-party deprecations we can't fix locally.
+    "ignore::DeprecationWarning:razorpay.*",
+    "ignore::DeprecationWarning:pkg_resources.*",
+]
