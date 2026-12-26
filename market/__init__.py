@@ -15,6 +15,8 @@ from flask import Flask
 from market.config import load_config
 from market.extensions import bcrypt, csrf, db, login_manager, migrate
 
+__version__ = "1.0.0"
+
 
 def create_app(env_name: str | None = None, overrides: dict[str, Any] | None = None) -> Flask:
     """Create and configure the Flask application.
@@ -45,11 +47,13 @@ def create_app(env_name: str | None = None, overrides: dict[str, Any] | None = N
     # Imported here so models register with SQLAlchemy and routes bind to
     # this app without import-time side effects.
     from market import models  # noqa: F401
+    from market.api import bp as api_bp
     from market.cli import register_cli
     from market.errors import register_error_handlers
     from market.routes import bp as main_bp
 
     app.register_blueprint(main_bp)
+    app.register_blueprint(api_bp)
     register_error_handlers(app)
     register_cli(app)
 

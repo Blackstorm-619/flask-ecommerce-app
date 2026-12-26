@@ -123,9 +123,10 @@ class TestingConfig(BaseConfig):
 
     @classmethod
     def from_env(cls) -> dict[str, Any]:
-        """Return the base config with CSRF disabled for test clients."""
+        """Return the base config with CSRF disabled and the cheapest bcrypt cost (speed)."""
         config = super().from_env()
         config["WTF_CSRF_ENABLED"] = False
+        config["BCRYPT_LOG_ROUNDS"] = 4
         return config
 
 

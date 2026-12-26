@@ -1,8 +1,8 @@
 """Application-wide error handlers.
 
-JSON clients (``Accept: application/json`` or a JSON request body) get a
-``{"error": ...}`` body; browsers get the themed ``error.html`` page. Stack
-traces are logged, never shown to users.
+API routes (``/api/...``) and JSON clients (``Accept: application/json`` or a
+JSON request body) get a ``{"error": ...}`` body; browsers get the themed
+``error.html`` page. Stack traces are logged, never shown to users.
 """
 
 from __future__ import annotations
@@ -17,6 +17,9 @@ from market.extensions import db, login_manager
 
 
 def _wants_json() -> bool:
+    """Return True for API routes and for clients that ask for JSON."""
+    if request.path.startswith("/api/"):
+        return True
     best = request.accept_mimetypes.best_match(["application/json", "text/html"])
     return request.is_json or best == "application/json"
 
