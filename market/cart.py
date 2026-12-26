@@ -1,7 +1,8 @@
-"""Cart rules shared by the Jinja pages and the JSON API."""
+"""Cart and ownership rules shared by the Jinja pages and the JSON API."""
 
 from __future__ import annotations
 
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
 from market.extensions import db
@@ -69,3 +70,17 @@ def active_entries(user_id: int) -> tuple[list[Cart], int]:
     if stale:
         db.session.commit()
     return [e for e in entries if e not in stale], len(stale)
+
+
+def relist_item(user_id: int, item_id: int) -> bool:
+    """Put an item ``user_id`` owns back on sale. Returns False if they don't own it.
+
+    A single conditional UPDATE, so a double submit or a race cannot relist an
+    item the caller no longer owns. The wallet is display-only: no credit.
+    """
+    result = db.session.execute(update(Item).where(Item.id == item_id, Item.owner == user_id).values(owner=None))
+    if getattr(result, "rowcount", 0) != 1:
+        db.session.rollback()
+        return False
+    db.session.commit()
+    return True
