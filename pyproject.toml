@@ -1,5 +1,6 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # import `market` from the repo root with plain `pytest`, as CI runs it
 addopts = "-ra"
 filterwarnings = [
     "error",
