@@ -320,3 +320,15 @@ def test_relist_requires_ownership(alice_api: FlaskClient, app: Flask) -> None:
     assert alice_api.post(f"{API}/items/{item_id}/relist").status_code == 403
     assert alice_api.post(f"{API}/items/99999/relist").status_code == 404
     assert app.test_client().post(f"{API}/items/{item_id}/relist").status_code == 401
+
+
+def test_list_items_include_sold(alice_api: FlaskClient, app: Flask) -> None:
+    item_id = first_item_id(app)
+    buy(alice_api, item_id)
+    anon = app.test_client()
+    assert all(i["id"] != item_id for i in anon.get(f"{API}/items").get_json()["items"])
+    everything = anon.get(f"{API}/items?include_sold=1").get_json()["items"]
+    assert len(everything) == 15
+    sold = next(i for i in everything if i["id"] == item_id)
+    assert sold["available"] is False
+    assert "owner" not in sold

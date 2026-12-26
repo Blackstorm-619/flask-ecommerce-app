@@ -39,7 +39,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function toApiError(status: number, body: unknown): ApiError {
-  if (!isRecord(body)) return new ApiError(status, `The server answered with an error (${status}).`);
+  if (!isRecord(body)) {
+    // No JSON body: a proxy or gateway answered, not the Flask app.
+    return status >= 500
+      ? new ApiError(status, "Can't reach the shop server. Check that the Flask app is running, then reload.")
+      : new ApiError(status, `The server answered with an error (${status}).`);
+  }
   const message = typeof body.error === "string" ? body.error : `The server answered with an error (${status}).`;
   const fields: FieldErrors = {};
   if (isRecord(body.fields)) {
@@ -103,7 +108,13 @@ export const api = {
     csrfToken = null;
   },
 
-  items: (query = "") => request<ItemList>("GET", `/items${query ? `?q=${encodeURIComponent(query)}` : ""}`),
+  items: (query = "", includeSold = false) => {
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    if (includeSold) params.set("include_sold", "1");
+    const search = params.toString();
+    return request<ItemList>("GET", `/items${search ? `?${search}` : ""}`);
+  },
   item: (id: number) => request<ItemDetail>("GET", `/items/${id}`),
   relist: (id: number) => request<{ item: Item }>("POST", `/items/${id}/relist`),
   collection: () => request<ItemList>("GET", "/collection"),

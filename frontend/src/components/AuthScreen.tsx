@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { ApiError } from "../api/client";
 import type { FieldErrors } from "../api/types";
+import { useModal } from "../lib/useModal";
 import { useSession } from "../session";
 
 type Mode = "signin" | "register";
@@ -25,33 +26,7 @@ export function AuthScreen({ onClose }: Props) {
   const id = useId();
   const dialogRef = useRef<HTMLElement>(null);
 
-  // Modal behaviour: focus the first field, restore focus to the opener on close.
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialogRef.current?.querySelector<HTMLInputElement>("input")?.focus();
-    return () => opener?.focus();
-  }, []);
-
-  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      onClose();
-      return;
-    }
-    if (event.key !== "Tab" || !dialogRef.current) return;
-    // Keep Tab inside the dialog.
-    const focusable = dialogRef.current.querySelectorAll<HTMLElement>("input, button:not(:disabled)");
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (!first || !last) return;
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
+  const onKeyDown = useModal(dialogRef, onClose);
 
   async function submit(action: () => Promise<void>) {
     setBusy(true);

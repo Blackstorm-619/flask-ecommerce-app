@@ -13,7 +13,7 @@ Endpoints::
     POST   /auth/login             {username, password}        -> {user}
     POST   /auth/logout                                         -> {success}
     GET    /auth/me                {user | null}
-    GET    /items?q=               available items (+ avg rating)
+    GET    /items?q=&include_sold= available items (+ avg rating); sold ones too if asked
     GET    /items/<id>             item detail with reviews and images
     POST   /items/<id>/relist      put an item you own back on sale
     GET    /collection             items you own
@@ -210,13 +210,20 @@ def me() -> ResponseReturnValue:
 
 @bp.get("/items")
 def list_items() -> ResponseReturnValue:
-    """List items for sale, optionally filtered by ``?q=`` (name/description)."""
-    query = Item.query.options(selectinload(Item.images)).filter(Item.owner.is_(None))
+    """List items for sale, optionally filtered by ``?q=`` (name/description).
+
+    ``?include_sold=1`` also returns owned items (``available: false``) so the
+    shop floor can show them as collected. Owners are never exposed.
+    """
+    query = Item.query.options(selectinload(Item.images))
+    if request.args.get("include_sold") != "1":
+        query = query.filter(Item.owner.is_(None))
     search = request.args.get("q", "").strip()[:MAX_SEARCH_LENGTH]
     if search:
         pattern = f"%{search}%"
         query = query.filter(Item.name.ilike(pattern) | Item.description.ilike(pattern))
-    items = query.order_by(Item.name).limit(MAX_ITEMS).all()
+    # Items for sale first, so the cap never hides them behind collected ones.
+    items = query.order_by(Item.owner.is_not(None), Item.name).limit(MAX_ITEMS).all()
     ratings = _ratings([i.id for i in items])
     return jsonify({"items": [_item_json(i, ratings) for i in items], "count": len(items)})
 
