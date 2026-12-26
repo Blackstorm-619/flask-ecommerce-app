@@ -16,14 +16,6 @@
    .item-name-cell { font-weight: 600; }
    .item-barcode-cell { color: var(--text-muted); font-family: monospace; font-size: 0.8rem; }
    .price-cell { color: var(--accent); font-family: 'Syne', sans-serif; font-weight: 700; }
-   .subtotal-cell { font-family: 'Syne', sans-serif; font-weight: 700; color: var(--text-primary); }
-   .qty-form { display: flex; align-items: center; gap: 6px; }
-   .qty-btn { width: 28px; height: 28px; background: var(--bg-secondary); border: 1px solid var(--border); color: var(--text-primary); border-radius: 6px; font-size: 1rem; cursor: pointer; transition: all 0.15s ease; display: flex; align-items: center; justify-content: center; }
-   .qty-btn:hover { background: var(--bg-card-hover); border-color: var(--border-accent); }
-   .qty-input { width: 52px; text-align: center; background: var(--bg-secondary) !important; border: 1px solid var(--border) !important; color: var(--text-primary) !important; border-radius: 6px !important; padding: 4px 6px !important; font-size: 0.88rem !important; }
-   .qty-input:focus { border-color: var(--border-accent) !important; box-shadow: 0 0 0 2px rgba(240,165,0,0.1) !important; outline: none !important; }
-   .btn-update { background: transparent; border: 1px solid var(--border); color: var(--text-muted); font-size: 0.75rem; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s; }
-   .btn-update:hover { border-color: var(--accent); color: var(--accent); }
    .btn-remove { background: transparent; border: 1px solid rgba(231,76,60,0.25); color: rgba(231,76,60,0.7); width: 30px; height: 30px; border-radius: 6px; cursor: pointer; transition: all 0.15s; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; }
    .btn-remove:hover { background: rgba(231,76,60,0.12); border-color: #e74c3c; color: #e74c3c; }
    .summary-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 1.8rem; position: sticky; top: 90px; }
@@ -57,7 +49,7 @@
          <div class="cart-table-wrap">
             <table class="cart-table">
                <thead>
-                  <tr><th>Item</th><th>Price</th><th>Quantity</th><th>Subtotal</th><th></th></tr>
+                  <tr><th>Item</th><th>Price</th><th></th></tr>
                </thead>
                <tbody>
                   {% for row in cart_items %}
@@ -67,16 +59,6 @@
                         <div class="item-barcode-cell">{{ row.item.barcode }}</div>
                      </td>
                      <td class="price-cell"><i class="fas fa-rupee-sign" style="font-size:0.75rem"></i>{{ row.item.price }}</td>
-                     <td>
-                        <form method="POST" action="{{ url_for('main.update_cart', cart_id=row.cart_id) }}" class="qty-form">
-                           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                           <button type="button" class="qty-btn" onclick="adjustQty(this,-1)">-</button>
-                           <input class="qty-input form-control" type="number" name="quantity" value="{{ row.quantity }}" min="1" max="99">
-                           <button type="button" class="qty-btn" onclick="adjustQty(this,1)">+</button>
-                           <button type="submit" class="btn-update">Update</button>
-                        </form>
-                     </td>
-                     <td class="subtotal-cell"><i class="fas fa-rupee-sign" style="font-size:0.75rem;color:var(--text-muted)"></i>{{ row.subtotal }}</td>
                      <td>
                         <form method="POST" action="{{ url_for('main.remove_from_cart', cart_id=row.cart_id) }}">
                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -131,15 +113,6 @@
 
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script>
-   function adjustQty(btn, delta) {
-      const form = btn.closest('.qty-form');
-      const input = form.querySelector('input[type="number"]');
-      let val = parseInt(input.value) + delta;
-      if (val < 1) val = 1;
-      if (val > 99) val = 99;
-      input.value = val;
-   }
-
    const rzpBtn = document.getElementById('rzp-btn');
    if (rzpBtn) {
       rzpBtn.addEventListener('click', async () => {

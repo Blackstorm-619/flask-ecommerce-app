@@ -246,7 +246,7 @@
               <!-- Budget -->
               <li class="nav-item">
                   <a class="nav-link nav-budget" style="pointer-events:none">
-                      <i class="fas fa-rupee-sign mr-1"></i>{{ current_user.prettier_budget }}
+                      <i class="fas fa-wallet mr-1"></i>{{ current_user.prettier_budget }}
                   </a>
               </li>
               <!-- Username -->
@@ -257,9 +257,13 @@
               </li>
               <!-- Logout -->
               <li class="nav-item">
-                  <a class="nav-link btn-nav-auth" href="{{ url_for('main.logout_page') }}">
-                      <i class="fas fa-sign-out-alt mr-1"></i>Logout
-                  </a>
+                  <!-- POST so other sites can't log users out via a link/image -->
+                  <form method="POST" action="{{ url_for('main.logout_page') }}" class="m-0">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button type="submit" class="nav-link btn-nav-auth" style="background:none;cursor:pointer">
+                          <i class="fas fa-sign-out-alt mr-1"></i>Logout
+                      </button>
+                  </form>
               </li>
           </ul>
         {% else %}

@@ -91,13 +91,12 @@
         <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
       </div>
       <div class="modal-body" style="padding:1.5rem">
-        <form method="POST">
+        <form method="POST" action="{{ url_for('main.buy_now', item_id=item.id) }}">
           {{ purchase_form.hidden_tag() }}
           <p class="modal-confirm-text">
             Buy <strong>{{ item.name }}</strong> for <span style="color:var(--accent)"><i class="fas fa-rupee-sign"></i>{{ item.price }}</span>?
           </p>
-          <p class="modal-confirm-sub">This will be deducted from your balance.</p>
-          <input id="purchased_item" name="purchased_item" type="hidden" value="{{ item.name }}">
+          <p class="modal-confirm-sub">You'll be taken to secure checkout.</p>
           {{ purchase_form.submit(class="btn-confirm-buy") }}
         </form>
       </div>
