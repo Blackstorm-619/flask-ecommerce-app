@@ -3,6 +3,7 @@ import { useState } from "react";
 import { AuthScreen } from "./components/AuthScreen";
 import { CartPanel } from "./components/CartPanel";
 import { Header } from "./components/Header";
+import { PendingPaymentBanner } from "./components/PendingPaymentBanner";
 import { ProductDrawer } from "./components/ProductDrawer";
 import { Storefront } from "./components/Storefront";
 import { Toast } from "./components/Toast";
@@ -22,6 +23,8 @@ function Shell() {
   return (
     <div className="room">
       <Header onSignIn={openAuth} onOpenCart={openCart} />
+      {/* The cart shows its own retry; the banner covers every other view. */}
+      {panel.kind !== "cart" && <PendingPaymentBanner />}
       <Storefront onOpenItem={openItem} />
       {panel.kind === "item" && (
         <ProductDrawer itemId={panel.itemId} onClose={close} onSignIn={openAuth} onOpenCart={openCart} />

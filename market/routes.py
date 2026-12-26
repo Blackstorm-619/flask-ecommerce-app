@@ -41,7 +41,8 @@ bp = Blueprint("main", __name__)
 
 def _is_safe_redirect(target: str | None) -> TypeGuard[str]:
     """Return True if ``target`` is a relative or same-host http(s) URL."""
-    if not target or target.startswith(("//", "\\")):
+    # Browsers read "\\" as "/", so "/\\evil.com" would act as "//evil.com".
+    if not target or target.startswith("//") or "\\" in target:
         return False
     host = urlparse(request.host_url)
     dest = urlparse(urljoin(request.host_url, target))
@@ -88,10 +89,7 @@ def market_page() -> ResponseReturnValue:
 
     if request.method == "POST":
         item = db.session.get(Item, request.form.get("relist_item_id", type=int) or 0)
-        if relist_form.validate_on_submit() and item and current_user.can_relist(item):
-            # The wallet is display-only, so relisting does not credit it.
-            item.owner = None
-            db.session.commit()
+        if relist_form.validate_on_submit() and item and cart.relist_item(current_user.id, item.id):
             flash(f'"{item.name}" is back on the market.', "success")
         else:
             flash("Could not relist that item.", "danger")

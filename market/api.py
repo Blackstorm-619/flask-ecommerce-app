@@ -33,7 +33,7 @@ from flask import Blueprint, current_app, jsonify, request
 from flask.typing import ResponseReturnValue
 from flask_login import current_user, login_user, logout_user
 from flask_wtf.csrf import generate_csrf
-from sqlalchemy import func, text, update
+from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import selectinload
 from werkzeug.datastructures import MultiDict
@@ -254,19 +254,10 @@ def get_item(item_id: int) -> ResponseReturnValue:
 @bp.post("/items/<int:item_id>/relist")
 @login_required
 def relist_item(item_id: int) -> ResponseReturnValue:
-    """Put an item the caller owns back on sale.
-
-    A single conditional UPDATE, so a double submit or a race cannot relist an
-    item the caller no longer owns. The wallet is display-only: no credit.
-    """
+    """Put an item the caller owns back on sale (atomically; no wallet credit)."""
     item = db.get_or_404(Item, item_id)
-    result = db.session.execute(
-        update(Item).where(Item.id == item.id, Item.owner == current_user.id).values(owner=None)
-    )
-    if getattr(result, "rowcount", 0) != 1:
-        db.session.rollback()
+    if not cart.relist_item(current_user.id, item.id):
         return _error("You can only relist items you own.", 403)
-    db.session.commit()
     current_app.logger.info("Item %s relisted by user %s", item.id, current_user.id)
     db.session.refresh(item)
     return jsonify({"item": _item_json(item, _ratings([item.id]))})

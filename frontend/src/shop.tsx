@@ -6,11 +6,47 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { flushSync } from "react-dom";
 
 import { ApiError, api } from "./api/client";
-import type { Cart, Item } from "./api/types";
+import type { Cart, CheckoutOrder, Item, PaymentConfirmation } from "./api/types";
 import { usePrefersReducedMotion, withViewTransition } from "./lib/motion";
+import { receipt } from "./lib/receipt";
 import { useSession } from "./session";
 
 const SEARCH_DELAY_MS = 250;
+const PENDING_KEY = "ap-market:pending-payment";
+
+/** A payment the provider took but the server hasn't confirmed yet. */
+export interface PendingPayment {
+  order: CheckoutOrder;
+  confirmation: PaymentConfirmation;
+  /** Who paid, so a different account signing in on this tab never sees it. */
+  username?: string;
+}
+
+/** Thrown by confirmPayment when the outcome is unknown; the payment stays pending. */
+export class PaymentPending extends Error {
+  constructor() {
+    super("We couldn't confirm your payment yet. Don't pay again: retry confirming.");
+    this.name = "PaymentPending";
+  }
+}
+
+function readPending(): PendingPayment | null {
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_KEY);
+    return raw ? (JSON.parse(raw) as PendingPayment) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePending(pending: PendingPayment | null): void {
+  try {
+    if (pending) window.sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending));
+    else window.sessionStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Storage unavailable (private mode): the in-memory state still works.
+  }
+}
 
 interface Shop {
   query: string;
@@ -33,6 +69,17 @@ interface Shop {
   /** Move freshly paid-for prints from their trays to the line. */
   settlePurchase: (itemIds: number[]) => Promise<void>;
   reloadCart: () => Promise<void>;
+  /** Survives closing the cart (and reloads, via sessionStorage) until resolved. */
+  pendingPayment: PendingPayment | null;
+  /**
+   * Confirm a payment with the server. Verification is idempotent, so retrying
+   * the same confirmation is always safe. Resolves once paid (calling `onPaid`
+   * before the prints move); throws ApiError if the server rejected it, or
+   * PaymentPending if the outcome is unknown.
+   */
+  confirmPayment: (pending: PendingPayment, onPaid?: () => void) => Promise<void>;
+  /** True while a payment confirmation is in flight (from the cart or the banner). */
+  confirming: boolean;
 }
 
 const ShopContext = createContext<Shop | null>(null);
@@ -52,6 +99,17 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [cartError, setCartError] = useState<string | null>(null);
   const [morphIds, setMorphIds] = useState<ReadonlySet<number>>(NO_IDS);
   const [announcement, setAnnouncement] = useState("");
+  const [pendingPayment, setPendingPaymentState] = useState<PendingPayment | null>(readPending);
+
+  const setPendingPayment = useCallback((pending: PendingPayment | null) => {
+    writePending(pending);
+    setPendingPaymentState(pending);
+  }, []);
+
+  const cartRef = useRef<Cart | null>(cart);
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
 
   const queryRef = useRef(query);
   useEffect(() => {
@@ -158,6 +216,71 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     [movePrints, reloadCart],
   );
 
+  // One verify call per order at a time, shared by the cart and the banner, so
+  // two retries can't race and re-store a payment that was just confirmed.
+  const inFlight = useRef(new Map<string, Promise<void>>());
+  const [confirming, setConfirming] = useState(false);
+
+  const verify = useCallback(
+    async (pending: PendingPayment, onPaid?: () => void) => {
+      // Saved before the request: if the tab reloads mid-verify, the buyer
+      // still sees "retry confirming" instead of a fresh Pay button.
+      setPendingPayment(user ? { ...pending, username: user.username } : pending);
+      let result;
+      try {
+        result = await api.verifyCheckout(pending.confirmation);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409) {
+          // Already paid: an earlier attempt went through. Treat it as confirmed.
+          setPendingPayment(null);
+          announce("Your payment is confirmed.");
+          onPaid?.();
+          await settle([]);
+          return;
+        }
+        const rejected = err instanceof ApiError && (err.status === 404 || (err.status === 400 && err.code !== "csrf"));
+        if (rejected) {
+          // The server rejected this payment outright (bad signature, unknown order).
+          setPendingPayment(null);
+          void reloadCart();
+          throw err;
+        }
+        // Network error, 5xx, signed out, rate limited...: the outcome is unknown, so keep it.
+        throw new PaymentPending();
+      }
+      // Paid and transferred. Nothing after this point may report a failure.
+      setPendingPayment(null);
+      const purchased = new Set(result.purchased);
+      const movingIds = (cartRef.current?.items ?? []).filter((i) => purchased.has(i.name)).map((i) => i.id);
+      announce(receipt(result, pending.order.amount / 100));
+      onPaid?.();
+      await settle(movingIds);
+    },
+    [announce, reloadCart, setPendingPayment, settle, user],
+  );
+
+  const confirmPayment = useCallback(
+    (pending: PendingPayment, onPaid?: () => void) => {
+      const key = pending.order.order_id;
+      const running = inFlight.current.get(key);
+      if (running) return running;
+      setConfirming(true);
+      const call = verify(pending, onPaid).finally(() => {
+        inFlight.current.delete(key);
+        setConfirming(inFlight.current.size > 0);
+      });
+      inFlight.current.set(key, call);
+      return call;
+    },
+    [verify],
+  );
+
+  // Only the account that paid sees (and can retry) its pending payment.
+  const visiblePending =
+    pendingPayment && user && (pendingPayment.username === undefined || pendingPayment.username === user.username)
+      ? pendingPayment
+      : null;
+
   const value = useMemo<Shop>(
     () => ({
       query,
@@ -187,8 +310,26 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         await settle([item.id]);
       },
       settlePurchase: settle,
+      pendingPayment: visiblePending,
+      confirmPayment,
+      confirming,
     }),
-    [query, items, itemsError, collection, cart, cartError, morphIds, announcement, announce, reloadCart, settle],
+    [
+      query,
+      items,
+      itemsError,
+      collection,
+      cart,
+      cartError,
+      morphIds,
+      announcement,
+      announce,
+      reloadCart,
+      settle,
+      visiblePending,
+      confirmPayment,
+      confirming,
+    ],
   );
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;

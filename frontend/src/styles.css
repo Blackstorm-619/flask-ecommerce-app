@@ -1021,3 +1021,34 @@ input {
     bottom: auto;
   }
 }
+
+/* Pending payment: a paper slip pinned under the top bar until confirmed. */
+.pending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin: 0 var(--page-pad) 8px;
+  padding: 14px 18px;
+  border-left: 4px solid var(--safelight);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.pending__text {
+  margin: 0;
+  max-width: 60ch;
+  font: 400 16px/1.45 var(--sans);
+}
+
+.pending__error {
+  display: block;
+  margin-top: 4px;
+  color: var(--error-on-paper);
+}
+
+.pending .btn {
+  flex-shrink: 0;
+}
