@@ -566,11 +566,11 @@
       </p>
 
       <div class="hero-cta-group">
-         <a class="btn-cta-primary" href="{{ url_for('market_page') }}">
+         <a class="btn-cta-primary" href="{{ url_for('main.market_page') }}">
             <i class="fas fa-shopping-bag"></i> Shop Now
          </a>
          {% if not current_user.is_authenticated %}
-         <a class="btn-cta-secondary" href="{{ url_for('register_page') }}">
+         <a class="btn-cta-secondary" href="{{ url_for('main.register_page') }}">
             <i class="fas fa-user-plus"></i> Create Account
          </a>
          {% endif %}
@@ -609,7 +609,7 @@
 
    <div class="categories-grid">
       {% for category in categories %}
-      <a class="category-card" href="{{ url_for('market_page') }}">
+      <a class="category-card" href="{{ url_for('main.market_page') }}">
          <div class="category-icon">
             <i class="{{ category.icon }}"></i>
          </div>
@@ -618,22 +618,22 @@
       </a>
       {% else %}
       <!-- Default placeholder categories when none are defined yet -->
-      <a class="category-card" href="{{ url_for('market_page') }}">
+      <a class="category-card" href="{{ url_for('main.market_page') }}">
          <div class="category-icon"><i class="fas fa-store"></i></div>
          <div class="category-name">All Items</div>
          <div class="category-count">{{ total_items }} item{{ 's' if total_items != 1 }}</div>
       </a>
-      <a class="category-card" href="{{ url_for('market_page') }}">
+      <a class="category-card" href="{{ url_for('main.market_page') }}">
          <div class="category-icon"><i class="fas fa-tag"></i></div>
          <div class="category-name">On Sale</div>
          <div class="category-count">Browse deals</div>
       </a>
-      <a class="category-card" href="{{ url_for('market_page') }}">
+      <a class="category-card" href="{{ url_for('main.market_page') }}">
          <div class="category-icon"><i class="fas fa-star"></i></div>
          <div class="category-name">Top Rated</div>
          <div class="category-count">Best reviews</div>
       </a>
-      <a class="category-card" href="{{ url_for('market_page') }}">
+      <a class="category-card" href="{{ url_for('main.market_page') }}">
          <div class="category-icon"><i class="fas fa-bolt"></i></div>
          <div class="category-name">New Arrivals</div>
          <div class="category-count">Just added</div>
@@ -655,7 +655,7 @@
    {% if featured_items %}
    <div class="products-grid">
       {% for item in featured_items %}
-      <a class="product-card" href="{{ url_for('item_detail', item_id=item.id) }}"
+      <a class="product-card" href="{{ url_for('main.item_detail', item_id=item.id) }}"
          style="animation-delay: {{ loop.index0 * 0.08 }}s">
          <div class="product-card-image">
             {% if item.images %}
@@ -686,7 +686,7 @@
    </div>
 
    <div class="view-all-row">
-      <a class="btn-view-all" href="{{ url_for('market_page') }}">
+      <a class="btn-view-all" href="{{ url_for('main.market_page') }}">
          View All Products <i class="fas fa-arrow-right"></i>
       </a>
    </div>
@@ -696,7 +696,7 @@
       <i class="fas fa-box-open"></i>
       <p style="font-size:1rem; font-weight:600; margin-bottom:0.4rem">No products yet</p>
       <p style="font-size:0.85rem">Check back soon or head to the market to browse all items.</p>
-      <a href="{{ url_for('market_page') }}" class="btn-cta-primary" style="margin-top:1.5rem; display:inline-flex">
+      <a href="{{ url_for('main.market_page') }}" class="btn-cta-primary" style="margin-top:1.5rem; display:inline-flex">
          Go to Market <i class="fas fa-arrow-right"></i>
       </a>
    </div>

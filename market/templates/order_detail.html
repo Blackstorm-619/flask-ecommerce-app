@@ -22,7 +22,7 @@
 </style>
 
 <div class="order-wrapper">
-   <a href="{{ url_for('profile_page') }}" class="order-back"><i class="fas fa-arrow-left"></i> Back to profile</a>
+   <a href="{{ url_for('main.profile_page') }}" class="order-back"><i class="fas fa-arrow-left"></i> Back to profile</a>
 
    <div class="order-card">
       <div class="order-head">
@@ -32,7 +32,7 @@
 
       <div class="detail-row">
          <span class="label">Item</span>
-         <span class="value"><a href="{{ url_for('item_detail', item_id=order.item.id) }}">{{ order.item.name }}</a></span>
+         <span class="value"><a href="{{ url_for('main.item_detail', item_id=order.item.id) }}">{{ order.item.name }}</a></span>
       </div>
       <div class="detail-row">
          <span class="label">Barcode</span>

@@ -64,7 +64,7 @@
             {% for order in orders %}
             <tr>
                <td class="order-id">#{{ order.id }}</td>
-               <td><a class="order-link" href="{{ url_for('order_detail', order_id=order.id) }}">{{ order.item.name }}</a></td>
+               <td><a class="order-link" href="{{ url_for('main.order_detail', order_id=order.id) }}">{{ order.item.name }}</a></td>
                <td>{{ order.date_ordered.strftime('%d %b %Y, %H:%M') if order.date_ordered else '—' }}</td>
                <td><span class="status-pill {{ 'completed' if order.status == 'Completed' else '' }}">{{ order.status }}</span></td>
                <td class="order-total">&#8377;{{ order.total_price }}</td>
@@ -76,7 +76,7 @@
       <div class="empty-orders">
          <i class="fas fa-receipt fa-2x mb-3" style="opacity:0.4"></i>
          <div>You haven't placed any orders yet.</div>
-         <a href="{{ url_for('market_page') }}" class="btn-shop"><i class="fas fa-store"></i> Browse Market</a>
+         <a href="{{ url_for('main.market_page') }}" class="btn-shop"><i class="fas fa-store"></i> Browse Market</a>
       </div>
       {% endif %}
    </div>
