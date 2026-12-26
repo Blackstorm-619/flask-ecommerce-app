@@ -7,12 +7,13 @@ traces are logged, never shown to users.
 
 from __future__ import annotations
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, flash, jsonify, redirect, render_template, request
 from flask.typing import ResponseReturnValue
+from flask_login.utils import login_url
 from flask_wtf.csrf import CSRFError
 from werkzeug.exceptions import HTTPException, InternalServerError
 
-from market.extensions import db
+from market.extensions import db, login_manager
 
 
 def _wants_json() -> bool:
@@ -28,6 +29,14 @@ def _render(status: int, title: str, message: str) -> ResponseReturnValue:
 
 def register_error_handlers(app: Flask) -> None:
     """Attach error handlers to ``app``."""
+
+    @login_manager.unauthorized_handler
+    def handle_unauthorized() -> ResponseReturnValue:
+        # fetch() callers need a 401 they can act on, not a redirect to HTML.
+        if _wants_json():
+            return jsonify({"error": "Authentication required."}), 401
+        flash(login_manager.login_message, login_manager.login_message_category)
+        return redirect(login_url(login_manager.login_view, next_url=request.url))
 
     @app.errorhandler(CSRFError)
     def handle_csrf_error(exc: CSRFError) -> ResponseReturnValue:

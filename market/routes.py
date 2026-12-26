@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import hashlib
-import hmac
+import re
+from typing import Any
 from urllib.parse import urljoin, urlparse
 
-import razorpay
 from flask import (
     Blueprint,
     abort,
@@ -22,9 +21,11 @@ from flask.typing import ResponseReturnValue
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy.exc import IntegrityError
 
-from market.extensions import csrf, db
+from market.checkout import CheckoutError, complete_checkout, start_checkout
+from market.extensions import db
 from market.forms import CSRFForm, LoginForm, PurchaseItemForm, RegisterForm, RelistItemForm, ReviewForm
 from market.models import Cart, Item, Order, ProductImage, Review, User
+from market.payments import MockGateway, get_gateway
 
 bp = Blueprint("main", __name__)
 
@@ -323,77 +324,73 @@ def order_detail(order_id: int) -> ResponseReturnValue:
     return render_template('order_detail.html', order=order)
 
 
-# ── RAZORPAY ─────────────────────────────────────────
+# ── CHECKOUT (JSON) ──────────────────────────────────
+# Both endpoints are CSRF-protected: cart.html sends the token in X-CSRFToken.
 
-def _razorpay_client() -> razorpay.Client:
-    """Build a Razorpay client from the current app's validated config."""
-    return razorpay.Client(
-        auth=(current_app.config['RAZORPAY_KEY_ID'], current_app.config['RAZORPAY_KEY_SECRET'])
-    )
+# Provider ids are short ASCII tokens (e.g. order_Nx1..., pay_Nx1..., hex sig).
+_PAYMENT_FIELD_RE = re.compile(r"^[A-Za-z0-9_]{1,128}$")
+_PAYMENT_FIELDS = ("razorpay_order_id", "razorpay_payment_id", "razorpay_signature")
 
 
 @bp.route('/cart/create-order', methods=['POST'])
-@csrf.exempt
 @login_required
 def create_razorpay_order() -> ResponseReturnValue:
-    entries = Cart.query.filter_by(user_id=current_user.id).all()
+    """Start checkout for the cart. Amount and items are fixed server-side."""
+    try:
+        intent = start_checkout(current_user)
+    except CheckoutError as exc:
+        return jsonify({'error': exc.message}), exc.status
 
-    if not entries:
-        return jsonify({'error': 'Cart is empty'}), 400
-
-    total_paise = sum(e.item.price * 100 for e in entries if e.item.is_available)
-
-    if total_paise == 0:
-        return jsonify({'error': 'No valid items'}), 400
-
-    order = _razorpay_client().order.create({
-        'amount': total_paise,
-        'currency': 'INR',
-        'payment_capture': 1
-    })
-
-    return jsonify({
-        'order_id': order['id'],
-        'amount':   total_paise,
-        'key':      current_app.config['RAZORPAY_KEY_ID'],
+    gateway = get_gateway()
+    payload: dict[str, Any] = {
+        'mode':     gateway.name,
+        'order_id': intent.provider_order_id,
+        'amount':   intent.amount_paise,
+        'currency': intent.currency,
+        'key':      gateway.public_key,
         'name':     current_user.username,
-        'email':    current_user.email_address
-    })
+        'email':    current_user.email_address,
+    }
+    if isinstance(gateway, MockGateway):
+        # Dev/test only (config refuses mock mode in production): hand back what
+        # Razorpay Checkout would return after a successful payment.
+        payment_id, signature = gateway.simulate_payment(intent.provider_order_id)
+        payload['mock_payment'] = {'razorpay_payment_id': payment_id, 'razorpay_signature': signature}
+    return jsonify(payload)
 
 
 @bp.route('/cart/verify-payment', methods=['POST'])
-@csrf.exempt
 @login_required
 def verify_payment() -> ResponseReturnValue:
-    data = request.get_json()
+    """Verify the provider signature and fulfil the order's item snapshot."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not all(
+        isinstance(data.get(f), str) and _PAYMENT_FIELD_RE.fullmatch(data[f]) for f in _PAYMENT_FIELDS
+    ):
+        return jsonify({'error': 'Invalid payment payload.'}), 400
 
-    body = data['razorpay_order_id'] + '|' + data['razorpay_payment_id']
-    expected = hmac.new(
-        current_app.config['RAZORPAY_KEY_SECRET'].encode(),
-        body.encode(),
-        hashlib.sha256
-    ).hexdigest()
+    try:
+        result = complete_checkout(
+            current_user,
+            order_id=data['razorpay_order_id'],
+            payment_id=data['razorpay_payment_id'],
+            signature=data['razorpay_signature'],
+        )
+    except CheckoutError as exc:
+        return jsonify({'error': exc.message}), exc.status
 
-    if expected != data['razorpay_signature']:
-        return jsonify({'error': 'Invalid signature'}), 400
-
-    entries = Cart.query.filter_by(user_id=current_user.id).all()
-    purchased = []
-
-    for entry in entries:
-        item = entry.item
-        if not item.is_available:
-            db.session.delete(entry)
-            continue
-        item.owner = current_user.id
-        db.session.add(Order(
-            user_id=current_user.id,
-            item_id=item.id,
-            total_price=item.price,
-            status='Completed'
-        ))
-        db.session.delete(entry)
-        purchased.append(item.name)
-
-    db.session.commit()
-    return jsonify({'success': True, 'purchased': purchased})
+    if not result.already_processed:
+        if result.purchased:
+            flash(f"Payment successful! You now own: {', '.join(result.purchased)}.", "success")
+        if result.unavailable:
+            flash(
+                f"Sorry, {', '.join(result.unavailable)} sold out before your payment completed. "
+                "You will be refunded for those items.",
+                "warning",
+            )
+    return jsonify({
+        'success':     True,
+        'purchased':   result.purchased,
+        'unavailable': result.unavailable,
+        'order_ids':   result.order_ids,
+    })
